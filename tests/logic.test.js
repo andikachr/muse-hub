@@ -1,0 +1,670 @@
+'use strict';
+// Unit tests for Muse Multi v1.5.0 pure logic. Run: npm test (node --test tests/)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { createReplyDetector, truncateSnippet } = require('../lib/reply-detector');
+const { createReplyGuard } = require('../lib/reply-guard');
+const { createReplyMonitor } = require('../lib/reply-monitor');
+const { buildSnapshotScript } = require('../lib/reply-inject');
+const stats = require('../lib/reply-stats');
+const updater = require('../lib/updater');
+const badge = require('../lib/badge');
+
+// ---------- reply-detector ----------
+
+test('detector: stop button appears then disappears => exactly one finished', () => {
+  const d = createReplyDetector();
+  const events = [
+    d.observe({ stopPresent: true, textLength: 100 }),
+    d.observe({ stopPresent: true, textLength: 300 }),
+    d.observe({ stopPresent: false, textLength: 500 }),
+    d.observe({ stopPresent: false, textLength: 500 }),
+  ];
+  assert.deepEqual(events, [null, null, 'finished', null]);
+});
+
+test('detector: growth without stop button starts, stability finishes', () => {
+  const d = createReplyDetector();
+  const seq = [
+    { stopPresent: false, textLength: 100 },
+    { stopPresent: false, textLength: 200 }, // grew >20, streak 1
+    { stopPresent: false, textLength: 320 }, // grew >20, streak 2
+    { stopPresent: false, textLength: 450 }, // grew >20, streak 3 => answering
+    { stopPresent: false, textLength: 450 }, // stable 1
+    { stopPresent: false, textLength: 450 }, // stable 2
+    { stopPresent: false, textLength: 450 }, // stable 3 => finished
+  ];
+  const events = seq.map(s => d.observe(s));
+  assert.deepEqual(events, [null, null, null, null, null, null, 'finished']);
+});
+
+test('detector: stuck stop button — growth then 3 stable samples finishes (hidden view)', () => {
+  // Field scenario (3 Dec, fase 1 + Momo probe): in a hidden view the
+  // composer Stop button can stay rendered long after the reply text is
+  // complete. The finish must come from text stability, not from waiting
+  // for the button to disappear.
+  const d = createReplyDetector();
+  const seq = [
+    { stopPresent: true, textLength: 1000 }, // stop seen => answering
+    { stopPresent: true, textLength: 1080 }, // reply text lands/grows
+    { stopPresent: true, textLength: 1080 }, // stable 1 (stop still stuck)
+    { stopPresent: true, textLength: 1080 }, // stable 2
+    { stopPresent: true, textLength: 1080 }, // stable 3 => finished
+    { stopPresent: true, textLength: 1080 }, // must not fire twice
+  ];
+  const events = seq.map(s => d.observe(s));
+  assert.deepEqual(events, [null, null, null, null, 'finished', null]);
+});
+
+test('detector: stop with a long pre-stream pause does not finish before any growth', () => {
+  // The Stop button can precede the first token by seconds (agent
+  // latency). Stability may only count once text has actually grown
+  // during this episode, or that pause becomes a phantom finish.
+  const d = createReplyDetector();
+  const seq = [
+    { stopPresent: true, textLength: 500 },
+    { stopPresent: true, textLength: 500 },
+    { stopPresent: true, textLength: 500 },
+    { stopPresent: true, textLength: 500 },
+    { stopPresent: true, textLength: 700 }, // streaming starts
+    { stopPresent: true, textLength: 900 },
+    { stopPresent: false, textLength: 900 }, // stop gone => finished
+  ];
+  const events = seq.map(s => d.observe(s));
+  assert.deepEqual(events, [null, null, null, null, null, null, 'finished']);
+});
+
+test('detector: a mid-stream plateau of 2 stable samples does not finish', () => {
+  const d = createReplyDetector();
+  const seq = [
+    { stopPresent: true, textLength: 100 },
+    { stopPresent: true, textLength: 300 }, // growing
+    { stopPresent: true, textLength: 300 }, // plateau 1
+    { stopPresent: true, textLength: 300 }, // plateau 2 — must NOT finish
+    { stopPresent: true, textLength: 600 }, // growth resumes, streak resets
+    { stopPresent: false, textLength: 800 }, // stop gone => finished
+  ];
+  const events = seq.map(s => d.observe(s));
+  assert.deepEqual(events, [null, null, null, null, null, 'finished']);
+});
+
+test('detector: a prompt burst (2 growing samples) never counts as a reply', () => {
+  // The user's own prompt landing in <main> grows the text briefly; that
+  // must not start the growth fallback, or the latency pause after it
+  // would be misread as a finished reply (review finding I-4).
+  const d = createReplyDetector();
+  const seq = [
+    { stopPresent: false, textLength: 100 },
+    { stopPresent: false, textLength: 260 }, // prompt renders, streak 1
+    { stopPresent: false, textLength: 340 }, // prompt finishes rendering, streak 2
+    { stopPresent: false, textLength: 340 }, // latency: stable
+    { stopPresent: false, textLength: 340 }, // latency: stable
+    { stopPresent: false, textLength: 340 },
+  ];
+  const events = seq.map(s => d.observe(s));
+  assert.deepEqual(events, [null, null, null, null, null, null]);
+  // ...and the real reply afterwards (via the Stop button) still counts once.
+  assert.equal(d.observe({ stopPresent: true, textLength: 400 }), null);
+  assert.equal(d.observe({ stopPresent: false, textLength: 700 }), 'finished');
+});
+
+test('detector: static page never emits finished', () => {
+  const d = createReplyDetector();
+  for (let i = 0; i < 6; i++) {
+    assert.equal(d.observe({ stopPresent: false, textLength: 100 }), null);
+  }
+});
+
+test('detector: stop held down the whole time never finishes early', () => {
+  const d = createReplyDetector();
+  assert.equal(d.observe({ stopPresent: true, textLength: 100 }), null);
+  assert.equal(d.observe({ stopPresent: true, textLength: 100 }), null);
+  assert.equal(d.observe({ stopPresent: true, textLength: 100 }), null);
+});
+
+test('detector: a second reply can be detected after the first finishes', () => {
+  const d = createReplyDetector();
+  d.observe({ stopPresent: true, textLength: 10 });
+  assert.equal(d.observe({ stopPresent: false, textLength: 50 }), 'finished');
+  d.observe({ stopPresent: true, textLength: 60 });
+  assert.equal(d.observe({ stopPresent: false, textLength: 90 }), 'finished');
+});
+
+test('truncateSnippet collapses whitespace and caps at 140 chars', () => {
+  assert.equal(truncateSnippet('  halo\n\n  dunia  '), 'halo dunia');
+  const long = 'x'.repeat(300);
+  assert.equal(truncateSnippet(long).length, 140);
+  assert.equal(truncateSnippet(''), '');
+  assert.equal(truncateSnippet(null), '');
+});
+
+// ---------- reply-guard (review finding I-1) ----------
+
+test('guard: accepts a first event from the app origin', () => {
+  const g = createReplyGuard({ cooldownMs: 3000 });
+  assert.equal(g.accept('a1', 'https://muse.ai/chat/1', 'https://muse.ai', 1000), true);
+});
+
+test('guard: rejects events while the tab shows another origin', () => {
+  const g = createReplyGuard({ cooldownMs: 3000 });
+  assert.equal(g.accept('a1', 'https://evil.example/phish', 'https://muse.ai', 1000), false);
+  assert.equal(g.accept('a1', '', 'https://muse.ai', 1000), false);
+});
+
+test('guard: cooldown blocks a rapid repeat for the same account only', () => {
+  const g = createReplyGuard({ cooldownMs: 3000 });
+  assert.equal(g.accept('a1', 'https://muse.ai/chat/1', 'https://muse.ai', 1000), true);
+  assert.equal(g.accept('a1', 'https://muse.ai/chat/1', 'https://muse.ai', 2000), false); // 1s later: spam
+  assert.equal(g.accept('a2', 'https://muse.ai/chat/9', 'https://muse.ai', 2000), true); // other account unaffected
+  assert.equal(g.accept('a1', 'https://muse.ai/chat/1', 'https://muse.ai', 4500), true); // after cooldown
+});
+
+// ---------- reply-stats ----------
+
+test('stats: reply while not viewing increments unread and repliesToday', () => {
+  const s = stats.emptyStats('2026-12-03');
+  stats.recordReply(s, 'a1', false);
+  stats.recordReply(s, 'a1', false);
+  assert.equal(s.accounts.a1.unread, 2);
+  assert.equal(s.accounts.a1.repliesToday, 2);
+});
+
+test('stats: reply while viewing increments repliesToday only', () => {
+  const s = stats.emptyStats('2026-12-03');
+  stats.recordReply(s, 'a1', true);
+  assert.equal(s.accounts.a1.unread, 0);
+  assert.equal(s.accounts.a1.repliesToday, 1);
+});
+
+test('stats: markOpened zeroes unread but keeps repliesToday', () => {
+  const s = stats.emptyStats('2026-12-03');
+  stats.recordReply(s, 'a1', false);
+  stats.markOpened(s, 'a1');
+  assert.equal(s.accounts.a1.unread, 0);
+  assert.equal(s.accounts.a1.repliesToday, 1);
+});
+
+test('stats: day rollover resets repliesToday, keeps unread', () => {
+  const s = stats.emptyStats('2026-12-03');
+  stats.recordReply(s, 'a1', false);
+  const rolled = stats.rolloverIfNeeded(s, '2026-12-04');
+  assert.equal(rolled, true);
+  assert.equal(s.date, '2026-12-04');
+  assert.equal(s.accounts.a1.repliesToday, 0);
+  assert.equal(s.accounts.a1.unread, 1);
+  assert.equal(stats.rolloverIfNeeded(s, '2026-12-04'), false);
+});
+
+test('stats: totals exclude muted accounts from unread total only', () => {
+  const s = stats.emptyStats('2026-12-03');
+  stats.recordReply(s, 'a1', false);
+  stats.recordReply(s, 'a2', false);
+  stats.recordReply(s, 'a2', false);
+  const t = stats.totals(s, [{ id: 'a1', muted: false }, { id: 'a2', muted: true }]);
+  assert.equal(t.unreadTotal, 1); // unmuted only (badge number)
+  assert.equal(t.unreadAll, 3);
+  assert.equal(t.repliesToday, 3);
+});
+
+// ---------- updater ----------
+
+test('updater: normalizeVersion strips v prefix and dash suffix', () => {
+  assert.equal(updater.normalizeVersion('v1.5.0-windows'), '1.5.0');
+  assert.equal(updater.normalizeVersion('1.5.0'), '1.5.0');
+  assert.equal(updater.normalizeVersion('V2.0'), '2.0');
+  assert.equal(updater.normalizeVersion('bukan-versi'), null);
+  assert.equal(updater.normalizeVersion(''), null);
+  assert.equal(updater.normalizeVersion(null), null);
+});
+
+test('updater: compareVersions compares numeric segments', () => {
+  assert.equal(updater.compareVersions('1.5.0', '1.5.0'), 0);
+  assert.equal(updater.compareVersions('1.10.0', '1.9.9'), 1);
+  assert.equal(updater.compareVersions('1.4.1', '1.5.0'), -1);
+  assert.equal(updater.compareVersions('2.0', '2.0.0'), 0);
+});
+
+test('updater: isUpdateAvailable only when latest is strictly newer', () => {
+  assert.equal(updater.isUpdateAvailable('v1.6.0', '1.5.0'), true);
+  assert.equal(updater.isUpdateAvailable('v1.5.0', '1.5.0'), false);
+  assert.equal(updater.isUpdateAvailable('v1.4.0', '1.5.0'), false);
+  assert.equal(updater.isUpdateAvailable('sampah', '1.5.0'), false);
+});
+
+test('updater: pickAssetUrl prefers exe, then zip, then release page', () => {
+  const rel = {
+    html_url: 'https://github.com/x/y/releases/tag/v1',
+    assets: [
+      { name: 'app.zip', browser_download_url: 'https://example.com/app.zip' },
+      { name: 'app.exe', browser_download_url: 'https://example.com/app.exe' },
+    ],
+  };
+  assert.equal(updater.pickAssetUrl(rel), 'https://example.com/app.exe');
+  const zipOnly = { html_url: 'https://github.com/x/y/releases/tag/v1', assets: [{ name: 'a.zip', browser_download_url: 'https://example.com/a.zip' }] };
+  assert.equal(updater.pickAssetUrl(zipOnly), 'https://example.com/a.zip');
+  const none = { html_url: 'https://github.com/x/y/releases/tag/v1', assets: [] };
+  assert.equal(updater.pickAssetUrl(none), 'https://github.com/x/y/releases/tag/v1');
+});
+
+test('updater: shouldAutoCheck respects the 24h cache window', () => {
+  const now = Date.parse('2026-12-04T00:00:00Z');
+  assert.equal(updater.shouldAutoCheck(0, now), true);
+  assert.equal(updater.shouldAutoCheck(now - 23 * 3600 * 1000, now), false);
+  assert.equal(updater.shouldAutoCheck(now - 25 * 3600 * 1000, now), true);
+});
+
+test('updater: checkForUpdate is disabled and silent when repo is empty', async () => {
+  const res = await updater.checkForUpdate({ repo: '', currentVersion: '1.5.0', fetchFn: async () => { throw new Error('must not be called'); } });
+  assert.equal(res.status, 'disabled');
+});
+
+test('updater: checkForUpdate reports available with download url', async () => {
+  const fetchFn = async () => ({
+    ok: true,
+    json: async () => ({
+      tag_name: 'v1.6.0',
+      html_url: 'https://github.com/x/y/releases/tag/v1.6.0',
+      assets: [{ name: 'MuseMulti.exe', browser_download_url: 'https://example.com/mm.exe' }],
+    }),
+  });
+  const res = await updater.checkForUpdate({ repo: 'x/y', currentVersion: '1.5.0', fetchFn });
+  assert.equal(res.status, 'available');
+  assert.equal(res.latest, '1.6.0');
+  assert.equal(res.url, 'https://example.com/mm.exe');
+});
+
+test('updater: checkForUpdate stays silent on network error', async () => {
+  const res = await updater.checkForUpdate({ repo: 'x/y', currentVersion: '1.5.0', fetchFn: async () => { throw new Error('offline'); } });
+  assert.equal(res.status, 'error');
+});
+
+// ---------- badge ----------
+
+test('badge: label is null at zero, plain number, 99+ above 99', () => {
+  assert.equal(badge.badgeLabel(0), null);
+  assert.equal(badge.badgeLabel(-3), null);
+  assert.equal(badge.badgeLabel(5), '5');
+  assert.equal(badge.badgeLabel(99), '99');
+  assert.equal(badge.badgeLabel(120), '99+');
+});
+
+test('badge: svg contains the label, null at zero', () => {
+  assert.equal(badge.badgeSvg(0), null);
+  const svg = badge.badgeSvg(7);
+  assert.ok(svg.includes('<svg'));
+  assert.ok(svg.includes('>7<'));
+  assert.ok(badge.badgeSvg(250).includes('>99+<'));
+});
+
+// ---------- activity-order (shell rework, Owner decision 3 Dec 19:04) ----------
+
+const activityOrder = require('../lib/activity-order');
+const A = (id, lastActivityAt) => ({ id, lastActivityAt });
+
+test('order: no activity anywhere keeps the existing order', () => {
+  const list = [A('a', null), A('b', null), A('c', null)];
+  assert.deepEqual(activityOrder.sortAccounts(list).map(x => x.id), ['a', 'b', 'c']);
+});
+
+test('order: the account with the latest activity floats to the top', () => {
+  const list = [A('a', 100), A('b', 300), A('c', 200)];
+  assert.deepEqual(activityOrder.sortAccounts(list).map(x => x.id), ['b', 'c', 'a']);
+});
+
+test('order: accounts without activity sink below active ones, keeping add order', () => {
+  const list = [A('new1', null), A('a', 100), A('new2', null), A('b', 200)];
+  assert.deepEqual(activityOrder.sortAccounts(list).map(x => x.id), ['b', 'a', 'new1', 'new2']);
+});
+
+test('order: equal timestamps keep their previous relative order (stable)', () => {
+  const list = [A('a', 100), A('b', 100), A('c', 50)];
+  assert.deepEqual(activityOrder.sortAccounts(list).map(x => x.id), ['a', 'b', 'c']);
+});
+
+test('order: missing/invalid timestamps count as no activity', () => {
+  const list = [{ id: 'x' }, { id: 'y', lastActivityAt: 'kemarin' }, A('z', 10)];
+  assert.deepEqual(activityOrder.sortAccounts(list).map(x => x.id), ['z', 'x', 'y']);
+});
+
+test('order: recordActivity stamps the account and moves it to the top without mutating input', () => {
+  const list = [A('a', 100), A('b', null), A('c', 200)];
+  const next = activityOrder.recordActivity(list, 'b', 500);
+  assert.deepEqual(next.map(x => x.id), ['b', 'c', 'a']);
+  assert.equal(next[0].lastActivityAt, 500);
+  assert.deepEqual(list.map(x => x.id), ['a', 'b', 'c']); // input untouched
+  assert.equal(list[1].lastActivityAt, null);
+});
+
+test('order: recordActivity on an unknown id only re-sorts', () => {
+  const list = [A('a', 100), A('b', 200)];
+  const next = activityOrder.recordActivity(list, 'zzz', 500);
+  assert.deepEqual(next.map(x => x.id), ['b', 'a']);
+});
+
+// ---------- stats: lastReplyAt (shell rework, info panel honesty) ----------
+
+test('stats: recordReply stamps lastReplyAt when a timestamp is given', () => {
+  const s = stats.emptyStats('2026-12-03');
+  stats.recordReply(s, 'a1', false, 1700000000000);
+  assert.equal(s.accounts.a1.lastReplyAt, 1700000000000);
+  stats.recordReply(s, 'a1', true); // no timestamp: previous stamp kept
+  assert.equal(s.accounts.a1.lastReplyAt, 1700000000000);
+});
+
+test('stats: day rollover keeps lastReplyAt', () => {
+  const s = stats.emptyStats('2026-12-03');
+  stats.recordReply(s, 'a1', false, 1700000000000);
+  stats.rolloverIfNeeded(s, '2026-12-04');
+  assert.equal(s.accounts.a1.lastReplyAt, 1700000000000);
+});
+
+// ---------- theme-source: dark mode must reach the web content ----------
+// The shell toggle drives Electron's nativeTheme.themeSource so pages that
+// follow the system appearance (muse.ai accounts set to "system") flip with
+// the app. themeSourceFor/windowBackgroundFor are the pure mapping behind it.
+
+const themeSource = require('../lib/theme-source');
+
+test('theme: dark mode on maps to the dark theme source', () => {
+  assert.equal(themeSource.themeSourceFor(true), 'dark');
+});
+
+test('theme: dark mode off maps to the light theme source', () => {
+  assert.equal(themeSource.themeSourceFor(false), 'light');
+});
+
+test('theme: non-boolean input falls back to light', () => {
+  assert.equal(themeSource.themeSourceFor(undefined), 'light');
+  assert.equal(themeSource.themeSourceFor(null), 'light');
+  assert.equal(themeSource.themeSourceFor('dark'), 'light');
+});
+
+test('theme: window background stays paired with the source', () => {
+  assert.equal(themeSource.windowBackgroundFor(true), '#17181d');
+  assert.equal(themeSource.windowBackgroundFor(false), '#f2f3f5');
+});
+
+// ---------- version display ----------
+
+test('shell footer version matches package.json version', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const pkg = require('../package.json');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('Muse Hub v' + pkg.version + ' '), 'footer Beranda menyebut versi paket');
+  assert.ok(html.includes('v' + pkg.version + ' &middot; sesi tersimpan lokal'), 'status sidebar menyebut versi paket');
+});
+
+// ---------- reply-monitor (main-process polling) ----------
+
+test('monitor: stop appear then disappear finishes once, with the snapshot snippet', () => {
+  const m = createReplyMonitor();
+  assert.equal(m.observe('a', { stopPresent: true, textLength: 100, snippet: '' }), null);
+  assert.equal(m.observe('a', { stopPresent: true, textLength: 300, snippet: '' }), null);
+  assert.deepEqual(m.observe('a', { stopPresent: false, textLength: 500, snippet: 'isi balasan' }), { snippet: 'isi balasan' });
+  assert.equal(m.observe('a', { stopPresent: false, textLength: 500, snippet: 'isi balasan' }), null);
+});
+
+test('monitor: growth then stability finishes without a stop button', () => {
+  const m = createReplyMonitor();
+  const seq = [100, 200, 320, 460, 460, 460, 460].map(len => m.observe('a', { stopPresent: false, textLength: len, snippet: 'x' }));
+  assert.deepEqual(seq.map(s => (s ? 'finished' : null)), [null, null, null, null, null, null, 'finished']);
+});
+
+test('monitor: a snapshot with textLength -1 (no feed on the page) is ignored mid-episode', () => {
+  // The snapshot reports -1 when the page has no chat feed (mid-navigation,
+  // another muse.ai surface). Such a sample must not feed the detector:
+  // coerced to 0 it would fake a huge text change and corrupt the episode.
+  const m = createReplyMonitor();
+  assert.equal(m.observe('a', { stopPresent: true, textLength: 1000, snippet: '' }), null); // latch
+  assert.equal(m.observe('a', { stopPresent: true, textLength: -1 }), null); // ignored entirely
+  assert.equal(m.observe('a', { stopPresent: true, textLength: 1080, snippet: '' }), null); // growth
+  assert.equal(m.observe('a', { stopPresent: true, textLength: 1080, snippet: '' }), null); // stable 1
+  assert.equal(m.observe('a', { stopPresent: true, textLength: 1080, snippet: '' }), null); // stable 2
+  assert.deepEqual(m.observe('a', { stopPresent: true, textLength: 1080, snippet: 'ekor balasan' }), { snippet: 'ekor balasan' }); // stable 3
+});
+
+test('monitor: accounts are isolated — one can be mid-reply while another finishes', () => {
+  const m = createReplyMonitor();
+  assert.equal(m.observe('a', { stopPresent: true, textLength: 10, snippet: '' }), null);
+  assert.equal(m.observe('b', { stopPresent: true, textLength: 10, snippet: '' }), null);
+  assert.deepEqual(m.observe('b', { stopPresent: false, textLength: 60, snippet: 'b selesai' }), { snippet: 'b selesai' });
+  assert.equal(m.observe('a', { stopPresent: true, textLength: 80, snippet: '' }), null);
+  assert.deepEqual(m.observe('a', { stopPresent: false, textLength: 90, snippet: 'a selesai' }), { snippet: 'a selesai' });
+});
+
+test('monitor: malformed snapshots are ignored and forget() resets an account', () => {
+  const m = createReplyMonitor();
+  assert.equal(m.observe('a', null), null);
+  assert.equal(m.observe('a', 'bukan objek'), null);
+  assert.equal(m.observe('', { stopPresent: true, textLength: 1 }), null);
+  assert.equal(m.observe('a', { stopPresent: true, textLength: 10 }), null); // answering
+  m.forget('a');
+  // After forget, the previously latched "answering" state is gone: a
+  // stop-absent snapshot must NOT produce a (stale) finish.
+  assert.equal(m.observe('a', { stopPresent: false, textLength: 10 }), null);
+});
+
+// ---------- pixel-avatar (v1.5.2, "Wordmark judul game" default avatars) ----------
+
+const pixelAvatar = require('../lib/pixel-avatar');
+
+test('pixel font: every letter A-Z and a-z exists on the 7x9 grid', () => {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+  for (const ch of letters) {
+    const g = pixelAvatar.FONT9[ch];
+    assert.ok(g, 'glif hilang: ' + ch);
+    assert.equal(g.length, 9, ch + ' harus 9 baris');
+    for (const row of g) {
+      assert.equal(row.length, 7, ch + ' baris harus 7 kolom: "' + row + '"');
+      assert.match(row, /^[X.]+$/, ch + ' hanya boleh X dan titik');
+    }
+    assert.ok(g.some(row => row.includes('X')), ch + ' tidak boleh kosong total');
+  }
+});
+
+test('pixel font: the seven mock glyphs are preserved cell-for-cell', () => {
+  // The Owner picked design no. 1 from mock-ui/avatar-pixel3.html; its
+  // original glyphs (M, J, P, B, u, o, i) must not drift by a single cell.
+  assert.deepEqual(pixelAvatar.FONT9.M, ['X.....X', 'XX...XX', 'X.X.X.X', 'X.X.X.X', 'X..X..X', 'X.....X', 'X.....X', 'X.....X', 'X.....X']);
+  assert.deepEqual(pixelAvatar.FONT9.J, ['.XXXXX.', '....XX.', '....XX.', '....XX.', '....XX.', '....XX.', '....XX.', 'XX..XX.', '.XXXX..']);
+  assert.deepEqual(pixelAvatar.FONT9.P, ['XXXXXX.', 'XX...XX', 'XX...XX', 'XX...XX', 'XXXXXX.', 'XX.....', 'XX.....', 'XX.....', 'XX.....']);
+  assert.deepEqual(pixelAvatar.FONT9.B, ['XXXXXX.', 'XX...XX', 'XX...XX', 'XX...XX', 'XXXXX..', 'XX...XX', 'XX...XX', 'XX...XX', 'XXXXXX.']);
+  assert.deepEqual(pixelAvatar.FONT9.u, ['.......', '.......', '.......', 'X.....X', 'X.....X', 'X.....X', 'X.....X', 'XX...XX', '.XXXXXX']);
+  assert.deepEqual(pixelAvatar.FONT9.o, ['.......', '.......', '.......', '.XXXXX.', 'XX...XX', 'XX...XX', 'XX...XX', 'XX...XX', '.XXXXX.']);
+  assert.deepEqual(pixelAvatar.FONT9.i, ['.......', '..XX...', '..XX...', '.......', '..XX...', '..XX...', '..XX...', '..XX...', '..XX...']);
+});
+
+test('pixel avatar: initialsOf follows the shell rule (first word, mixed case)', () => {
+  assert.equal(pixelAvatar.initialsOf('Muci'), 'Mu');
+  assert.equal(pixelAvatar.initialsOf('Jojo'), 'Jo');
+  assert.equal(pixelAvatar.initialsOf('Muse Akun 1'), 'Mu'); // first word only
+  assert.equal(pixelAvatar.initialsOf('  Piu  '), 'Pi');
+  assert.equal(pixelAvatar.initialsOf('X'), 'X');
+  assert.equal(pixelAvatar.initialsOf(''), 'M');
+});
+
+test('pixel avatar: mixHex interpolates rgb channels with rounding', () => {
+  assert.equal(pixelAvatar.mixHex('#000000', '#ffffff', 0), 'rgb(0,0,0)');
+  assert.equal(pixelAvatar.mixHex('#000000', '#ffffff', 1), 'rgb(255,255,255)');
+  assert.equal(pixelAvatar.mixHex('#000000', '#ffffff', 0.5), 'rgb(128,128,128)');
+  assert.equal(pixelAvatar.mixHex('#ffffff', '#e5c65b', 1), 'rgb(229,198,91)');
+});
+
+test('pixel avatar: svg carries tile, outline, shadow and the vertical gradient', () => {
+  const svg = pixelAvatar.avatarSvg({ initials: 'Mu', c1: '#c9a227', c2: '#e5c65b' });
+  assert.ok(svg.startsWith('<svg'), 'diawali elemen svg');
+  assert.ok(svg.includes('viewBox="0 0 200 200"'));
+  assert.ok(svg.includes('fill="#c9a227"'), 'ubin memakai warna akun c1');
+  assert.ok(svg.includes('fill="#221507"'), 'garis tepi piksel gelap mock');
+  const shadow = pixelAvatar.mixHex('#c9a227', '#140b02', 0.55);
+  assert.ok(svg.includes('fill="' + shadow + '"'), 'bayangan keras warna campuran c1');
+  const top = pixelAvatar.mixHex('#ffffff', '#e5c65b', 0.15);
+  const bottom = pixelAvatar.mixHex('#ffffff', '#e5c65b', 1);
+  assert.notEqual(top, bottom);
+  assert.ok(svg.includes('fill="' + top + '"'), 'baris atas gradasi dekat putih');
+  assert.ok(svg.includes('fill="' + bottom + '"'), 'baris bawah gradasi mencapai c2');
+  assert.ok(svg.includes('crispEdges'), 'piksel harus tegas, tidak dihaluskan');
+});
+
+test('pixel avatar: small variant enlarges letters and uses a ~1px display shadow', () => {
+  const full = pixelAvatar.layoutFor(false);
+  const small = pixelAvatar.layoutFor(true);
+  assert.ok(small.cell > full.cell, 'varian kecil: sel huruf lebih besar');
+  assert.ok(small.shadow > full.shadow, 'varian kecil: geser bayangan lebih besar dalam satuan viewBox (≈1px pada 32px)');
+  const a = pixelAvatar.avatarSvg({ initials: 'Mu', c1: '#c9a227', c2: '#e5c65b' });
+  const b = pixelAvatar.avatarSvg({ initials: 'Mu', c1: '#c9a227', c2: '#e5c65b', small: true });
+  assert.notEqual(a, b);
+  assert.ok(b.includes('fill="#221507"'), 'outline dipertahankan di varian kecil');
+});
+
+test('pixel avatar: unknown characters are skipped, empty initials fall back to Mu', () => {
+  const only = pixelAvatar.avatarSvg({ initials: 'A1', c1: '#2f6fed', c2: '#7aa5ff' });
+  const single = pixelAvatar.avatarSvg({ initials: 'A', c1: '#2f6fed', c2: '#7aa5ff' });
+  assert.equal(only, single);
+  const fallback = pixelAvatar.avatarSvg({ initials: '', c1: '#2f6fed', c2: '#7aa5ff' });
+  const mu = pixelAvatar.avatarSvg({ initials: 'Mu', c1: '#2f6fed', c2: '#7aa5ff' });
+  assert.equal(fallback, mu);
+});
+
+test('snapshot script: carries the page heuristics and returns a plain object literal', () => {
+  const src = buildSnapshotScript();
+  assert.match(src, /stopPresent/);
+  assert.match(src, /textLength/);
+  assert.match(src, /snippet/);
+  // The real muse.ai page (probed live 3 Dec): the chat feed is
+  // #hatch-chat-scroll; there is NO <main> and no data-message-author-role
+  // node — the v1.5.0/1.5.1 heuristics read a permanently empty page.
+  assert.match(src, /hatch-chat-scroll/);
+  assert.doesNotMatch(src, /data-message-author-role/);
+  // "Stop task" (the side panel's task button) must NOT count as the
+  // composer stop: exact label match only, so an autonomous background
+  // task cannot fake a reply episode.
+  assert.match(src, /STOP_EXACT/);
+  assert.doesNotMatch(src, /stop task/);
+  // Stateless by design: nothing may persist between evaluations.
+  assert.doesNotMatch(src, /__museMultiWatcher|MutationObserver|setInterval|console\.log/);
+});
+
+
+// ---------- token-usage (v1.5.4) ----------
+
+const tokenUsage = require('../lib/token-usage');
+
+const MOMO_RSC = "0:{\"a\":\"$@1\",\"q\":\"\",\"i\":false}\n1:{\"success\":true,\"subscription\":{\"subscriptionType\":\"FREE\",\"tier\":{\"tierId\":\"hatch_free\",\"name\":\"Muse Free\",\"tierCode\":\"HATCH_FREE\",\"isPaid\":false,\"rank\":0},\"usage\":{\"state\":\"METERED\",\"percentUsed\":0,\"resetsAt\":1796809403,\"quotaStatus\":\"SUFFICIENT\"},\"statusSubtitle\":\"Weekly limit resets on 9 Dec\",\"usageRowLabel\":\"Free plan\",\"usageRowValueLabel\":\"0% used\",\"usageRowFooter\":null,\"billingSubtitle\":null,\"topupBalance\":40000000,\"topupTotal\":40000000,\"topupRowLabel\":\"Additional tokens\",\"topupRowValueLabel\":\"0% used (1B tokens left)\",\"topupEligible\":false,\"isEligibleToPurchase\":null,\"entryPointCtaLabel\":\"Upgrade\",\"managementActions\":{\"primaryCta\":null,\"managementRows\":[]},\"complimentaryRedeemPage\":null,\"complimentaryOffer\":null,\"agreement\":null}}";
+
+test('token: parseSubscriptionResponse reads the real Momo RSC payload', () => {
+  const sub = tokenUsage.parseSubscriptionResponse(MOMO_RSC);
+  assert.ok(sub, 'subscription harus ditemukan');
+  assert.equal(sub.usageRowLabel, 'Free plan');
+  const model = tokenUsage.toDisplayModel(sub, 1796300000000);
+  assert.deepEqual(model, {
+    planLabel: 'Free plan',
+    planName: 'Muse Free',
+    weeklyPercent: 0,
+    weeklyValueLabel: '0% used',
+    resetText: 'Weekly limit resets on 9 Dec',
+    quotaStatus: 'SUFFICIENT',
+    topupLabel: 'Additional tokens',
+    topupValueLabel: '0% used (1B tokens left)',
+    fetchedAt: 1796300000000,
+  });
+  // HARD RULE: raw topup numbers must never reach the display model —
+  // their unit is unknown (40000000 vs the server label "1B tokens left").
+  assert.ok(!JSON.stringify(model).includes('40000000'));
+  assert.ok(!('topupBalance' in model) && !('topupTotal' in model));
+});
+
+test('token: parse failures all return null and never throw', () => {
+  assert.equal(tokenUsage.parseSubscriptionResponse(''), null);
+  assert.equal(tokenUsage.parseSubscriptionResponse('sampah'), null);
+  assert.equal(tokenUsage.parseSubscriptionResponse(null), null);
+  assert.equal(tokenUsage.parseSubscriptionResponse(undefined), null);
+  assert.equal(tokenUsage.parseSubscriptionResponse('1:{"success":false,"subscription":{"usage":{}}}'), null);
+  assert.equal(tokenUsage.parseSubscriptionResponse('{"success":true,"lainnya":{}}'), null);
+  assert.equal(tokenUsage.parseSubscriptionResponse('{"subscription":{"tanpaUsage":true}}'), null);
+});
+
+test('token: toDisplayModel returns null when a required field is missing', () => {
+  const base = tokenUsage.parseSubscriptionResponse(MOMO_RSC);
+  const noLabel = JSON.parse(JSON.stringify(base)); delete noLabel.usageRowLabel;
+  assert.equal(tokenUsage.toDisplayModel(noLabel, 1), null);
+  const noPct = JSON.parse(JSON.stringify(base)); noPct.usage.percentUsed = 'nol';
+  assert.equal(tokenUsage.toDisplayModel(noPct, 1), null);
+  const noTopupLabel = JSON.parse(JSON.stringify(base)); delete noTopupLabel.topupRowLabel;
+  assert.equal(tokenUsage.toDisplayModel(noTopupLabel, 1), null);
+  const noTopupValue = JSON.parse(JSON.stringify(base)); delete noTopupValue.topupRowValueLabel;
+  assert.equal(tokenUsage.toDisplayModel(noTopupValue, 1), null);
+  assert.equal(tokenUsage.toDisplayModel(null, 1), null);
+});
+
+test('token: weeklyPercent is clamped to 0..100 and resetText falls back to resetsAt', () => {
+  const sub = tokenUsage.parseSubscriptionResponse(MOMO_RSC);
+  const over = JSON.parse(JSON.stringify(sub)); over.usage.percentUsed = 140; over.statusSubtitle = null;
+  const m = tokenUsage.toDisplayModel(over, 5);
+  assert.equal(m.weeklyPercent, 100);
+  assert.ok(m.resetText.startsWith('Weekly limit resets '), 'resetText dari epoch resetsAt: ' + m.resetText);
+  const bare = JSON.parse(JSON.stringify(sub)); bare.statusSubtitle = null; delete bare.usage.resetsAt;
+  assert.equal(tokenUsage.toDisplayModel(bare, 5).resetText, '');
+});
+
+test('token: findActionCandidates sorts by distance to the anchor and dedupes', () => {
+  const hFar = 'a'.repeat(40);
+  const hNear = 'b'.repeat(40);
+  const hMid = 'c'.repeat(40);
+  const text = hFar + ' ' + 'x'.repeat(60) + ' includeAgreement ' + hNear + ' ' + hMid + ' ' + hNear;
+  const found = tokenUsage.findActionCandidates(text);
+  assert.equal(found[0], hNear, 'hash terdekat ke anchor harus pertama');
+  assert.deepEqual([...found].sort(), [hFar, hMid, hNear].sort());
+  assert.equal(found.filter(h => h === hNear).length, 1, 'dedupe bekerja');
+  assert.equal(tokenUsage.DEFAULT_ACTION_HASH, '406cd44441421b58cea8309747129141947de9f499');
+});
+
+test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
+  const html = '<script src="/_next/static/chunks/abc-123.js"></script>' +
+    '<script src="https://muse.ai/_next/static/chunks/def-456.js"></script>' +
+    '<script src="/lainnya/bukan-chunk.js"></script>' +
+    '<link href="/_next/static/chunks/bukan-script.css">';
+  const urls = tokenUsage.extractChunkUrls(html, 'https://muse.ai/subscriptions');
+  assert.deepEqual(urls, [
+    'https://muse.ai/_next/static/chunks/abc-123.js',
+    'https://muse.ai/_next/static/chunks/def-456.js',
+  ]);
+});
+
+// ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
+
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.5', () => {
+  const pkg = require('../package.json');
+  assert.equal(pkg.productName, 'Muse Hub');
+  assert.equal(pkg.name, 'muse-multi');
+  assert.equal(pkg.version, '1.5.5');
+});
+
+test('rename: shell carries the new brand and the exact footer', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('<title>Muse Hub</title>'));
+  assert.ok(html.includes('Muse Hub v1.5.5 &middot; &copy; 2026 Pican Dev by GegeVision'));
+});
+
+test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(main.includes("app.setPath('userData'"), 'pin userData harus ada');
+  assert.ok(main.includes("'muse-multi'"), 'pin menunjuk folder lama muse-multi');
+  assert.ok(main.includes('com.gegevision.musemulti'), 'AUMID tidak berubah');
+});
+
+test('settings: shell has the Pengaturan nav, page and the three social URLs', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('Pengaturan'));
+  assert.ok(html.includes('https://instagram.com/indikichristiiwin'));
+  assert.ok(html.includes('https://www.threads.com/@indikichristiiwin'));
+  assert.ok(html.includes('https://www.tiktok.com/@indikichristiiwin'));
+});

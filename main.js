@@ -1,0 +1,1089 @@
+const { app, BrowserWindow, WebContentsView, ipcMain, dialog, Menu, session, screen, Notification, shell, nativeImage, net, nativeTheme } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
+const { truncateSnippet } = require('./lib/reply-detector');
+const { createReplyGuard } = require('./lib/reply-guard');
+const { SNAPSHOT_SCRIPT } = require('./lib/reply-inject');
+const { createReplyMonitor } = require('./lib/reply-monitor');
+const replyStats = require('./lib/reply-stats');
+const updater = require('./lib/updater');
+const badge = require('./lib/badge');
+const activityOrder = require('./lib/activity-order');
+const themeSource = require('./lib/theme-source');
+const pixelAvatar = require('./lib/pixel-avatar');
+const tokenUsageLib = require('./lib/token-usage');
+
+const APP_VERSION = require('./package.json').version;
+
+// Windows toast identity. Without an explicit AppUserModelID, Windows
+// attributes this unpackaged app's notifications to the generic
+// Electron identity and silently drops the toast (the reply-finished
+// notification never appeared in the 3 Dec field tests even though the
+// finish was recorded). Set it as early as possible — before any
+// Notification can be created — and pair it with the Start Menu
+// shortcut "Muse Hub" that carries the same AppUserModelID
+// (installed alongside v1.5.3), which is what lets Windows show the
+// toast under the app's own name.
+if (process.platform === 'win32') {
+  try { app.setAppUserModelId('com.gegevision.musemulti'); } catch (_) {}
+}
+
+// Brand rename guard (v1.5.4): package.json now carries
+// productName "Muse Hub", and Electron derives the userData folder
+// from productName when one is present — without this pin the app
+// would silently start over in a fresh "Muse Hub" folder and every
+// saved login (partition persist:muse-<id>) would be stranded in the
+// old one. Pin userData to the legacy 'muse-multi' folder explicitly,
+// before anything else reads a path. The AppUserModelID above and the
+// session partition scheme do NOT change with the brand.
+try { app.setPath('userData', path.join(app.getPath('appData'), 'muse-multi')); } catch (_) {}
+
+const HOME_URL = process.env.MUSE_MULTI_URL || 'https://muse.ai';
+const HOME_ORIGIN = (() => { try { return new URL(HOME_URL).origin; } catch (_) { return ''; } })();
+// Main-process acceptance guard for reply-finished events (review I-1):
+// the tab must currently show the app origin and each account is rate-
+// limited, so page content cannot forge or spam finish events.
+const replyGuard = createReplyGuard({ cooldownMs: 3000 });
+// Reply-finished detectors, one per account, fed by main-process polling
+// (see pollReplies). The state machines live here, not in the page.
+const replyMonitor = createReplyMonitor();
+// Shell geometry (sidebar layout, Hub-style). These constants MUST match
+// the CSS in index.html: sidebar 236px, info panel 264px, session header
+// 63px + web strip 34px above the live view.
+const SIDE_W = 236;
+const INFO_W = 264;
+const VIEW_TOP = 97;
+
+const PALETTE = [
+  { key: 'blue',   label: 'Biru',   c1: '#2f6fed', c2: '#7aa5ff' },
+  { key: 'purple', label: 'Ungu',   c1: '#9b5de5', c2: '#c77dff' },
+  { key: 'green',  label: 'Hijau',  c1: '#2f9e6e', c2: '#5ec98f' },
+  { key: 'orange', label: 'Oranye', c1: '#e07b39', c2: '#f2a65e' },
+  { key: 'pink',   label: 'Pink',   c1: '#e5538a', c2: '#f28bb4' },
+  { key: 'teal',   label: 'Toska',  c1: '#2a9d8f', c2: '#57c4b8' },
+  { key: 'red',    label: 'Merah',  c1: '#d64550', c2: '#ef7d85' },
+  { key: 'gold',   label: 'Emas',   c1: '#c9a227', c2: '#e5c65b' },
+];
+const AVATAR_EXTS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'];
+
+let win = null;
+let accounts = [];
+let activeId = 'home';
+let lastSessionId = null; // most recently opened account (for the "Sesi akun" nav)
+let darkMode = false;
+// Interaction holds for the activity re-sort (Ruling R12). Two SEPARATE
+// boolean holds, one per source, so one source's stray release can never
+// clear the other's hold (review finding I-B): the shell's rename hold
+// (IPC ui:busy) and the main process's own context-menu hold.
+let holdRename = false;
+let holdMenu = false;
+let menuHoldSince = 0;
+let pendingBump = false; // an activity reorder is waiting for a quiet moment
+const views = new Map(); // account id -> WebContentsView
+const lastUrls = new Map(); // account id -> last known main-frame URL (login heuristic)
+let stats = replyStats.emptyStats('');
+let updateInfo = null; // { version, url } when a newer release is known
+
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function statsPath() {
+  return path.join(app.getPath('userData'), 'stats.json');
+}
+function loadStats() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(statsPath(), 'utf8'));
+    if (parsed && typeof parsed === 'object' && parsed.accounts) {
+      stats = replyStats.emptyStats(parsed.date || '');
+      for (const [id, e] of Object.entries(parsed.accounts)) {
+        stats.accounts[id] = {
+          unread: Number.isFinite(e.unread) ? e.unread : 0,
+          repliesToday: Number.isFinite(e.repliesToday) ? e.repliesToday : 0,
+          lastReplyAt: Number.isFinite(e.lastReplyAt) ? e.lastReplyAt : 0,
+        };
+      }
+    }
+  } catch (_) { /* no stats yet */ }
+  replyStats.rolloverIfNeeded(stats, todayStr());
+}
+function saveStats() {
+  try { fs.writeFileSync(statsPath(), JSON.stringify(stats, null, 2)); } catch (_) {}
+}
+// ---------- Token usage (v1.5.4) ----------
+// Per-account Muse quota, read with the account's own logged-in
+// session via the muse.ai subscription server action. The cache lives
+// in token-cache.json in userData: the last known action hash plus, per
+// account, the display model from lib/token-usage (server labels only —
+// raw topup numbers never enter it). Refresh is background work: it
+// must never throw, crash, or block the UI.
+let tokenCache = { actionHash: tokenUsageLib.DEFAULT_ACTION_HASH, accounts: {} };
+const tokenInflight = new Set();
+let refreshAllPromise = null;
+function tokenCachePath() {
+  return path.join(app.getPath('userData'), 'token-cache.json');
+}
+function loadTokenCache() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(tokenCachePath(), 'utf8'));
+    if (parsed && typeof parsed === 'object') {
+      if (typeof parsed.actionHash === 'string' && /^[0-9a-f]{40}$/i.test(parsed.actionHash)) {
+        tokenCache.actionHash = parsed.actionHash;
+      }
+      if (parsed.accounts && typeof parsed.accounts === 'object') {
+        for (const [id, e] of Object.entries(parsed.accounts)) {
+          if (e && typeof e === 'object' && e.model && typeof e.model === 'object') {
+            tokenCache.accounts[id] = {
+              fetchedAt: Number.isFinite(e.fetchedAt) ? e.fetchedAt : 0,
+              stale: e.stale === true,
+              model: e.model,
+            };
+          }
+        }
+      }
+    }
+  } catch (_) { /* no cache yet */ }
+}
+function saveTokenCache() {
+  try { fs.writeFileSync(tokenCachePath(), JSON.stringify(tokenCache, null, 2)); } catch (_) {}
+}
+async function fetchWithTimeout(ses, url, opts, ms) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    const doFetch = typeof ses.fetch === 'function'
+      ? ses.fetch.bind(ses)
+      : (u, o) => net.fetch(u, { ...o, session: ses });
+    return await doFetch(url, { ...(opts || {}), signal: ctl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+// One subscription POST with a given action hash. Model or null.
+// Origin/Referer are REQUIRED: Next.js server actions reject POSTs
+// whose Origin does not match the host (built-in CSRF check), and a
+// main-process session fetch carries no page origin of its own. The
+// 3 Dec probe call succeeded from inside the logged-in page, where the
+// browser supplies Origin automatically; the first v1.5.4 build omitted
+// it here and every account's refresh failed silently on the Owner's PC
+// (empty token-cache after startup) until the header was added — proven
+// live the same night: with Origin set, all accounts answered.
+async function tryTokenPost(ses, hash) {
+  try {
+    const res = await fetchWithTimeout(ses, 'https://muse.ai/', {
+      method: 'POST',
+      headers: { 'Next-Action': hash, 'Content-Type': 'text/plain;charset=UTF-8', 'Origin': 'https://muse.ai', 'Referer': 'https://muse.ai/' },
+      body: '[{"includeAgreement":true}]',
+    }, 10000);
+    if (!res || res.status !== 200) return null;
+    const sub = tokenUsageLib.parseSubscriptionResponse(await res.text());
+    if (!sub) return null;
+    return tokenUsageLib.toDisplayModel(sub, Date.now());
+  } catch (_) {
+    return null;
+  }
+}
+// Re-discovery when the known action hash stops working: the hash is a
+// build artifact of the muse.ai frontend. Fetch the subscriptions page
+// (its SSR body may already carry the payload), otherwise scan its JS
+// chunks for the chunk that mentions the action's argument name and
+// try the hashes nearest to that anchor. The first candidate that
+// answers becomes the new persisted hash.
+async function rediscoverTokenModel(ses) {
+  try {
+    const res = await fetchWithTimeout(ses, 'https://muse.ai/subscriptions', {}, 10000);
+    if (!res || res.status !== 200) return null;
+    const text = await res.text();
+    const sub = tokenUsageLib.parseSubscriptionResponse(text);
+    if (sub) {
+      const model = tokenUsageLib.toDisplayModel(sub, Date.now());
+      if (model) return model;
+    }
+    const chunkUrls = tokenUsageLib.extractChunkUrls(text, 'https://muse.ai/subscriptions').slice(0, 12);
+    const candidates = [];
+    for (const url of chunkUrls) {
+      try {
+        const cr = await fetchWithTimeout(ses, url, {}, 8000);
+        if (!cr || cr.status !== 200) continue;
+        const chunkText = await cr.text();
+        if (!chunkText.includes('includeAgreement')) continue;
+        for (const h of tokenUsageLib.findActionCandidates(chunkText)) {
+          if (!candidates.includes(h)) candidates.push(h);
+        }
+      } catch (_) { /* one bad chunk must not stop the scan */ }
+    }
+    for (const hash of candidates.slice(0, 5)) {
+      const model = await tryTokenPost(ses, hash);
+      if (model) {
+        tokenCache.actionHash = hash;
+        return model;
+      }
+    }
+  } catch (_) { /* fall through: caller marks the old entry stale */ }
+  return null;
+}
+async function refreshAccountToken(id) {
+  if (tokenInflight.has(id)) return;
+  tokenInflight.add(id);
+  try {
+    const ses = session.fromPartition('persist:muse-' + id);
+    let model = await tryTokenPost(ses, tokenCache.actionHash);
+    if (!model) model = await rediscoverTokenModel(ses);
+    if (model) {
+      tokenCache.accounts[id] = { fetchedAt: model.fetchedAt, stale: false, model };
+    } else if (tokenCache.accounts[id]) {
+      // Keep showing the last known numbers, honestly marked stale.
+      tokenCache.accounts[id].stale = true;
+    }
+    saveTokenCache();
+    sendState();
+  } catch (_) {
+    // Background refresh: never throw, never crash, never block the UI.
+  } finally {
+    tokenInflight.delete(id);
+  }
+}
+// Sequential on purpose (one account session at a time), deduped while
+// a run is in flight. Accounts fetched < 5 minutes ago are skipped
+// unless forced.
+function refreshAllTokens({ force } = {}) {
+  if (refreshAllPromise) return refreshAllPromise;
+  refreshAllPromise = (async () => {
+    try {
+      for (const acct of accounts) {
+        const entry = tokenCache.accounts[acct.id];
+        if (!force && entry && Number.isFinite(entry.fetchedAt) && Date.now() - entry.fetchedAt < 5 * 60 * 1000) continue;
+        await refreshAccountToken(acct.id);
+      }
+    } catch (_) { /* background only */ }
+  })();
+  refreshAllPromise.then(() => { refreshAllPromise = null; }, () => { refreshAllPromise = null; });
+  return refreshAllPromise;
+}
+
+function needsLogin(url) {
+  return typeof url === 'string' && /login|signin|sign-in|\/auth/i.test(url);
+}
+function statsTotals() {
+  return replyStats.totals(stats, accounts);
+}
+
+function prefsPath() {
+  return path.join(app.getPath('userData'), 'ui-prefs.json');
+}
+function loadPrefs() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(prefsPath(), 'utf8'));
+    if (parsed && typeof parsed === 'object') darkMode = parsed.darkMode === true;
+  } catch (_) { /* no prefs yet: light theme is the default */ }
+  // Applied at startup, before the window and any view exist, so the first
+  // page a view loads already sees the right color scheme.
+  applyThemeSource();
+}
+function savePrefs() {
+  try { fs.writeFileSync(prefsPath(), JSON.stringify({ darkMode }, null, 2)); } catch (_) {}
+}
+// The dark-mode toggle drives nativeTheme.themeSource, which is what
+// Chromium reports to web content for `prefers-color-scheme`. Accounts on
+// muse.ai whose appearance follows the system therefore flip together with
+// the shell — the frame and the page can no longer disagree. Existing
+// webContents pick the change up live via the nativeTheme 'updated' event
+// (verified by the scheme harness); no page CSS is ever injected.
+function applyThemeSource() {
+  try { nativeTheme.themeSource = themeSource.themeSourceFor(darkMode); } catch (_) {}
+}
+function setDarkMode(on) {
+  darkMode = on === true;
+  savePrefs();
+  applyThemeSource();
+  if (win && !win.isDestroyed()) win.setBackgroundColor(themeSource.windowBackgroundFor(darkMode));
+  sendState();
+}
+
+function storePath() {
+  return path.join(app.getPath('userData'), 'accounts.json');
+}
+function avatarsDir() {
+  const dir = path.join(app.getPath('userData'), 'avatars');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+function colorOf(acct) {
+  return PALETTE.find(p => p.key === acct.color) || PALETTE[0];
+}
+function loadAccounts() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(storePath(), 'utf8'));
+    if (Array.isArray(parsed) && parsed.length) {
+      accounts = parsed.map((a, i) => ({
+        id: String(a.id),
+        name: String(a.name || 'Muse Akun ' + (i + 1)),
+        color: PALETTE.some(p => p.key === a.color) ? a.color : PALETTE[i % PALETTE.length].key,
+        avatar: a.avatar || null,
+        lastOpenedAt: Number.isFinite(a.lastOpenedAt) ? a.lastOpenedAt : null,
+        lastActivityAt: Number.isFinite(a.lastActivityAt) ? a.lastActivityAt : null,
+        muted: a.muted === true,
+      }));
+      // Restore the activity order persisted in the timestamps
+      // (Owner decision 3 Dec 19:04 — see lib/activity-order.js).
+      accounts = activityOrder.sortAccounts(accounts);
+      return;
+    }
+  } catch (_) { /* fall through to default */ }
+  accounts = [{ id: 'akun-' + Date.now(), name: 'Muse Akun 1', color: 'blue', avatar: null, lastOpenedAt: null, lastActivityAt: null, muted: false }];
+}
+function saveAccounts() {
+  try { fs.writeFileSync(storePath(), JSON.stringify(accounts, null, 2)); } catch (_) {}
+}
+function publicState() {
+  const t = statsTotals();
+  return {
+    accounts: accounts.map(a => {
+      const entry = stats.accounts[a.id] || { unread: 0, repliesToday: 0, lastReplyAt: 0 };
+      const col = colorOf(a);
+      // Default face: the pixel wordmark (v1.5.2), pre-rendered here like
+      // the taskbar badge SVG. Accounts with a custom photo keep it —
+      // avatarUrl wins in the shell and no SVG is computed for them.
+      const initials = pixelAvatar.initialsOf(a.name);
+      return {
+        id: a.id,
+        name: a.name,
+        color: col,
+        avatarUrl: a.avatar ? pathToFileURL(path.join(avatarsDir(), a.avatar)).href : null,
+        avatarSvg: a.avatar ? null : pixelAvatar.avatarSvg({ initials, c1: col.c1, c2: col.c2 }),
+        avatarSvgSm: a.avatar ? null : pixelAvatar.avatarSvg({ initials, c1: col.c1, c2: col.c2, small: true }),
+        lastOpenedAt: a.lastOpenedAt || null,
+        lastActivityAt: a.lastActivityAt || null,
+        muted: a.muted === true,
+        unread: entry.unread,
+        repliesToday: entry.repliesToday,
+        lastReplyAt: entry.lastReplyAt || null,
+        needsLogin: needsLogin(lastUrls.get(a.id)),
+        url: lastUrls.get(a.id) || null,
+        tokenUsage: tokenCache.accounts[a.id]
+          ? { ...tokenCache.accounts[a.id].model, stale: tokenCache.accounts[a.id].stale }
+          : null,
+      };
+    }),
+    activeId,
+    lastSessionId,
+    darkMode,
+    stats: {
+      accountCount: accounts.length,
+      needsLoginCount: accounts.filter(a => needsLogin(lastUrls.get(a.id))).length,
+      repliesToday: t.repliesToday,
+      unreadTotal: t.unreadAll,
+    },
+    badgeSvg: badge.badgeSvg(t.unreadTotal),
+    releaseRepo: updater.RELEASE_REPO,
+    update: updateInfo,
+    updateEnabled: Boolean(updater.RELEASE_REPO),
+    version: APP_VERSION,
+  };
+}
+function refreshBadge() {
+  // The taskbar overlay image is drawn by the shell (it owns a canvas);
+  // here the main process only mirrors the count to platforms that take a
+  // numeric badge directly.
+  try { app.setBadgeCount(statsTotals().unreadTotal); } catch (_) { /* unsupported platform */ }
+}
+function sendState() {
+  if (win && !win.isDestroyed()) win.webContents.send('state', publicState());
+  refreshBadge();
+}
+function layout() {
+  if (!win || win.isDestroyed()) return;
+  const { width, height } = win.getContentBounds();
+  const w = Math.max(0, width - SIDE_W - INFO_W);
+  const h = Math.max(0, height - VIEW_TOP);
+  for (const [id, view] of views) {
+    view.setBounds({ x: SIDE_W, y: VIEW_TOP, width: w, height: h });
+    view.setVisible(id === activeId);
+  }
+}
+// Reply detection is sampled from the main process, not from inside the
+// page. The v1.5.0 design ran a timer + MutationObserver in the page;
+// Chromium throttles both while a WebContentsView is hidden, which made
+// finish events arrive late (a stale transition flushed the moment the
+// tab was shown again, where it was consumed as "viewing") or never (a
+// reply that starts and ends between throttled samples). Field evidence,
+// Owner's PC 3 Dec 19:41: the only recorded finish landed 0.56s after
+// the Piu tab was opened, and the genuine finish of the reply he was
+// waiting for was never recorded. An executeJavaScript evaluation is
+// not a page timer — it runs on demand whatever the view's visibility —
+// and the snapshot expression is stateless, so no navigation can kill a
+// watcher that no longer lives in the page. Two v1.5.3 additions make
+// the sampled DOM itself trustworthy in a hidden view: the snapshot
+// reads the real muse.ai signals (#hatch-chat-scroll + the exact "Stop"
+// label — the old <main>/assistant-role heuristics read an empty page),
+// and createView disables background throttling so a hidden view's DOM
+// keeps advancing instead of freezing mid-reply.
+const REPLY_POLL_MS = 1500;
+function pollReplies() {
+  for (const [id, view] of views) {
+    const wc = view.webContents;
+    if (!wc || wc.isDestroyed()) continue;
+    const url = wc.getURL();
+    if (!url || !url.startsWith(HOME_ORIGIN)) continue;
+    wc.executeJavaScript(SNAPSHOT_SCRIPT).then((snap) => {
+      if (!snap || typeof snap !== 'object') return;
+      const hit = replyMonitor.observe(id, snap);
+      if (!hit) return;
+      if (!replyGuard.accept(id, wc.getURL(), HOME_ORIGIN, Date.now())) return;
+      handleReplyFinished(id, truncateSnippet(hit.snippet));
+    }).catch(() => { /* page mid-navigation: skip this round */ });
+  }
+}
+// Activity ordering (Owner decision 3 Dec 19:04): a finished reply bumps
+// its account to the top of the sidebar list. The timestamp is stamped and
+// saved immediately (it must survive a mid-interaction quit), but the
+// visible re-sort is deferred while the Owner is interacting with the
+// list (rename in the shell, context menu open) and flushed afterwards.
+function noteActivity(id) {
+  const acct = accounts.find(a => a.id === id);
+  if (!acct) return;
+  acct.lastActivityAt = Date.now();
+  saveAccounts();
+  pendingBump = true;
+  flushBump();
+}
+function flushBump() {
+  if (!pendingBump) return;
+  // Watchdog (I-B): a native context menu never legitimately stays open
+  // for 30s — if its close event was lost, release the hold instead of
+  // silently killing the activity ordering until restart.
+  if (holdMenu && Date.now() - menuHoldSince > 30000) holdMenu = false;
+  if (holdRename || holdMenu) return;
+  pendingBump = false;
+  const sorted = activityOrder.sortAccounts(accounts);
+  const changed = sorted.some((a, i) => a !== accounts[i]);
+  accounts = sorted;
+  if (changed) saveAccounts();
+  sendState();
+}
+function setUiBusy(on) {
+  // Boolean hold, not a counter: repeated sets are idempotent, and this
+  // source can only ever release its OWN hold.
+  holdRename = on === true;
+  flushBump();
+}
+
+function handleReplyFinished(id, snippet) {
+  const acct = accounts.find(a => a.id === id);
+  if (!acct) return;
+  replyStats.rolloverIfNeeded(stats, todayStr());
+  const viewing = activeId === id;
+  replyStats.recordReply(stats, id, viewing, Date.now());
+  saveStats();
+  noteActivity(id);
+  if (!viewing && !acct.muted && Notification.isSupported()) {
+    const notif = new Notification({
+      title: acct.name,
+      body: snippet || 'Balasan selesai.',
+      silent: false,
+    });
+    notif.on('click', () => {
+      if (win && !win.isDestroyed()) {
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+      }
+      switchTo(id);
+    });
+    notif.show();
+  }
+  sendState();
+}
+function createView(acct) {
+  const view = new WebContentsView({
+    webPreferences: {
+      session: session.fromPartition('persist:muse-' + acct.id),
+      contextIsolation: true,
+      sandbox: true,
+      // Reply detection reads the page's DOM, and Chromium freezes most
+      // of a hidden page's rendering (timers throttled, rAF stopped):
+      // in the v1.5.2 field test the muse.ai feed text still advanced
+      // while hidden, but the composer Stop button stayed rendered for
+      // over a minute after the reply had finished, so the finish was
+      // only ever seen the moment the tab was shown again. With
+      // background throttling off, a hidden view keeps rendering like a
+      // visible one — proven live on the Owner's PC (3 Dec, Momo probe:
+      // feed growth and the Stop button's disappearance both observed
+      // while the view was hidden). Cost: hidden views keep their
+      // timers/animations running; the pages are near-idle chat UIs.
+      backgroundThrottling: false,
+    },
+  });
+  view.webContents.on('before-input-event', handleKeys);
+  view.webContents.setWindowOpenHandler(({ url }) => {
+    view.webContents.loadURL(url); // keep popups (e.g. sign-in) inside the same tab
+    return { action: 'deny' };
+  });
+  // Push state when the login heuristic flips, and on every full
+  // navigation: the sidebar shell shows the account's URL/status, which
+  // must not sit stale after the first load. In-page SPA navigations are
+  // frequent, so those still only push on a flip — every state push makes
+  // the shell re-render, which would disturb an in-progress rename
+  // (review finding I-3; the shell also defers renders while renaming).
+  const trackUrl = (fullNav) => (_e, url) => {
+    const wasLogin = needsLogin(lastUrls.get(acct.id));
+    lastUrls.set(acct.id, url);
+    if (fullNav || needsLogin(url) !== wasLogin) sendState();
+  };
+  view.webContents.on('did-navigate', trackUrl(true));
+  view.webContents.on('did-navigate-in-page', trackUrl(false));
+  win.contentView.addChildView(view);
+  views.set(acct.id, view);
+  view.webContents.loadURL(HOME_URL);
+  return view;
+}
+function switchTo(id) {
+  if (id === 'settings') {
+    // The settings page lives only in the shell: no account view matches
+    // it, so layout() hides every view. lastSessionId is untouched —
+    // "Sesi akun" still returns to the most recent account afterwards.
+    activeId = 'settings';
+    layout();
+    sendState();
+    return;
+  }
+  if (id === 'home') {
+    activeId = 'home';
+    layout();
+    sendState();
+    refreshAllTokens(); // Beranda is where quotas are read: freshen them
+    return;
+  }
+  const acct = accounts.find(a => a.id === id);
+  if (!acct) return;
+  if (!views.has(id)) createView(acct); // lazy: a tab's web page loads only when first opened
+  activeId = id;
+  lastSessionId = id;
+  acct.lastOpenedAt = Date.now();
+  replyStats.markOpened(stats, id);
+  saveStats();
+  saveAccounts();
+  layout();
+  sendState();
+}
+function reorderAccounts(ids) {
+  if (!Array.isArray(ids)) return false;
+  const byId = new Map(accounts.map(a => [a.id, a]));
+  if (ids.length !== accounts.length || !ids.every(id => byId.has(id))) return false;
+  accounts = ids.map(id => byId.get(id));
+  saveAccounts();
+  sendState();
+  return true;
+}
+function loadAllAccounts() {
+  let loaded = 0;
+  for (const acct of accounts) {
+    if (!views.has(acct.id)) {
+      createView(acct); // loads the page in the background; layout() keeps it hidden
+      loaded++;
+    }
+  }
+  layout();
+  return { total: accounts.length, loaded };
+}
+function cycle(dir) {
+  const ids = ['home', ...accounts.map(a => a.id)];
+  const i = ids.indexOf(activeId);
+  switchTo(ids[(i + dir + ids.length) % ids.length]);
+}
+function handleKeys(event, input) {
+  if (input.type !== 'keyDown' || !input.control) return;
+  if (input.key === 'Tab') {
+    cycle(input.shift ? -1 : 1);
+    event.preventDefault();
+  } else if (input.key === 't') {
+    addAccount();
+    event.preventDefault();
+  } else if (/^[1-9]$/.test(input.key)) {
+    const acct = accounts[Number(input.key) - 1];
+    if (acct) {
+      switchTo(acct.id);
+      event.preventDefault();
+    }
+  }
+}
+function addAccount() {
+  const acct = {
+    id: 'akun-' + Date.now(),
+    name: 'Muse Akun ' + (accounts.length + 1),
+    color: PALETTE[accounts.length % PALETTE.length].key,
+    avatar: null,
+    lastOpenedAt: null,
+    lastActivityAt: null, // no activity yet: sorts below active accounts
+    muted: false,
+  };
+  accounts.push(acct);
+  saveAccounts();
+  switchTo(acct.id);
+}
+function setColor(id, key) {
+  const acct = accounts.find(a => a.id === id);
+  if (!acct || !PALETTE.some(p => p.key === key)) return;
+  acct.color = key;
+  saveAccounts();
+  sendState();
+}
+function setAvatarFromFile(id, srcPath) {
+  const acct = accounts.find(a => a.id === id);
+  if (!acct) return false;
+  const ext = path.extname(srcPath).toLowerCase();
+  if (!AVATAR_EXTS.includes(ext)) return false;
+  const destName = id + ext;
+  try {
+    if (acct.avatar && acct.avatar !== destName) {
+      try { fs.unlinkSync(path.join(avatarsDir(), acct.avatar)); } catch (_) {}
+    }
+    fs.copyFileSync(srcPath, path.join(avatarsDir(), destName));
+  } catch (_) { return false; }
+  acct.avatar = destName;
+  saveAccounts();
+  sendState();
+  return true;
+}
+function clearAvatar(id) {
+  const acct = accounts.find(a => a.id === id);
+  if (!acct || !acct.avatar) return;
+  try { fs.unlinkSync(path.join(avatarsDir(), acct.avatar)); } catch (_) {}
+  acct.avatar = null;
+  saveAccounts();
+  sendState();
+}
+async function pickAvatar(id) {
+  const res = await dialog.showOpenDialog(win, {
+    title: 'Pilih foto avatar',
+    properties: ['openFile'],
+    filters: [{ name: 'Gambar', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }],
+  });
+  if (!res.canceled && res.filePaths && res.filePaths[0]) setAvatarFromFile(id, res.filePaths[0]);
+}
+async function confirmRemove(acct) {
+  const res = await dialog.showMessageBox(win, {
+    type: 'warning',
+    buttons: ['Batal', 'Hapus akun'],
+    defaultId: 0,
+    cancelId: 0,
+    title: 'Hapus akun',
+    message: 'Hapus "' + acct.name + '"?',
+    detail: 'Tab ini akan logout dan seluruh sesi loginnya di PC ini akan dihapus. Ini tidak bisa dibatalkan.',
+  });
+  return res.response === 1;
+}
+async function removeAccount(id) {
+  const idx = accounts.findIndex(a => a.id === id);
+  if (idx < 0) return;
+  const view = views.get(id);
+  if (view) {
+    try { win.contentView.removeChildView(view); } catch (_) {}
+    try { view.webContents.close(); } catch (_) {}
+    views.delete(id);
+  }
+  try { await session.fromPartition('persist:muse-' + id).clearStorageData(); } catch (_) {}
+  const [removed] = accounts.splice(idx, 1);
+  delete tokenCache.accounts[id];
+  saveTokenCache();
+  replyMonitor.forget(id);
+  replyStats.dropAccount(stats, id);
+  saveStats();
+  lastUrls.delete(id);
+  if (removed && removed.avatar) {
+    try { fs.unlinkSync(path.join(avatarsDir(), removed.avatar)); } catch (_) {}
+  }
+  if (!accounts.length) {
+    accounts.push({ id: 'akun-' + Date.now(), name: 'Muse Akun 1', color: 'blue', avatar: null, lastOpenedAt: null, lastActivityAt: null, muted: false });
+  }
+  saveAccounts();
+  if (activeId === id) activeId = 'home';
+  if (lastSessionId === id) lastSessionId = null;
+  layout();
+  sendState();
+}
+function showContextMenu(id) {
+  const acct = accounts.find(a => a.id === id);
+  if (!acct) return;
+  const template = [
+    { label: 'Ganti nama', click: () => { switchTo(id); win.webContents.send('accounts:rename-request', id); } },
+    { label: 'Ganti foto avatar…', click: () => pickAvatar(id) },
+  ];
+  if (acct.avatar) template.push({ label: 'Hapus foto avatar', click: () => clearAvatar(id) });
+  template.push({
+    label: 'Warna akun',
+    submenu: PALETTE.map(p => ({
+      label: p.label,
+      type: 'radio',
+      checked: colorOf(acct).key === p.key,
+      click: () => setColor(id, p.key),
+    })),
+  });
+  template.push({ type: 'separator' });
+  template.push({
+    label: acct.muted ? 'Bunyikan notifikasi' : 'Bisukan notifikasi',
+    click: () => { acct.muted = !acct.muted; saveAccounts(); sendState(); },
+  });
+  template.push({
+    label: 'Muat ulang tab ini',
+    click: () => { const v = views.get(id); if (v) v.webContents.reload(); },
+  });
+  template.push({ type: 'separator' });
+  template.push({
+    label: 'Hapus akun',
+    click: async () => { if (await confirmRemove(acct)) removeAccount(id); },
+  });
+  const menu = Menu.buildFromTemplate(template);
+  // While the native menu is open the Owner is interacting with the list:
+  // hold any pending activity re-sort until it closes (Ruling R12).
+  menu.addListener('menu-will-show', () => { holdMenu = true; menuHoldSince = Date.now(); });
+  menu.addListener('menu-will-close', () => { holdMenu = false; flushBump(); });
+  menu.popup({ window: win });
+}
+
+function updateCachePath() {
+  return path.join(app.getPath('userData'), 'update-check.json');
+}
+function loadUpdateCache() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(updateCachePath(), 'utf8'));
+    if (parsed && typeof parsed === 'object') return parsed;
+  } catch (_) { /* no cache yet */ }
+  return {};
+}
+function saveUpdateCache(cache) {
+  try { fs.writeFileSync(updateCachePath(), JSON.stringify(cache, null, 2)); } catch (_) {}
+}
+// One update check. Silent by design: with RELEASE_REPO empty nothing is
+// fetched at all; on any error the user sees nothing.
+async function runUpdateCheck() {
+  if (!updater.RELEASE_REPO) return { status: 'disabled' };
+  const res = await updater.checkForUpdate({
+    repo: updater.RELEASE_REPO,
+    currentVersion: APP_VERSION,
+    fetchFn: (url, opts) => net.fetch(url, opts),
+  });
+  const cache = loadUpdateCache();
+  cache.lastCheckAt = Date.now();
+  cache.status = res.status;
+  if (res.status === 'available') {
+    updateInfo = { version: res.latest, url: res.url };
+    cache.latest = res.latest;
+    cache.url = res.url;
+  } else if (res.status === 'current') {
+    updateInfo = null;
+    cache.latest = res.latest;
+    cache.url = null;
+  }
+  saveUpdateCache(cache);
+  sendState();
+  return res;
+}
+
+function windowStatePath() {
+  return path.join(app.getPath('userData'), 'window-state.json');
+}
+function loadWindowState() {
+  try {
+    const s = JSON.parse(fs.readFileSync(windowStatePath(), 'utf8'));
+    // The floor matches the window minimum (I-A): a smaller saved state
+    // would leave the session view at width 0 under the sidebar geometry.
+    if (s && Number.isFinite(s.width) && Number.isFinite(s.height) && s.width >= 800 && s.height >= 560) return s;
+  } catch (_) { /* no saved state yet */ }
+  return null;
+}
+function saveWindowState() {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const b = win.getNormalBounds(); // normal (non-maximized) bounds, restored on next launch
+    fs.writeFileSync(windowStatePath(), JSON.stringify({ ...b, isMaximized: win.isMaximized() }));
+  } catch (_) {}
+}
+function boundsOnScreen(b) {
+  if (!Number.isFinite(b.x) || !Number.isFinite(b.y)) return false;
+  return screen.getAllDisplays().some(d => {
+    const wa = d.workArea;
+    return b.x < wa.x + wa.width && b.x + b.width > wa.x && b.y < wa.y + wa.height && b.y + b.height > wa.y;
+  });
+}
+let winStateTimer = null;
+function queueSaveWindowState() {
+  if (winStateTimer) clearTimeout(winStateTimer);
+  winStateTimer = setTimeout(saveWindowState, 300);
+}
+
+function createWindow() {
+  const saved = loadWindowState();
+  const opts = {
+    width: saved ? saved.width : 1280,
+    height: saved ? saved.height : 860,
+    minWidth: 800, // sidebar 236 + info panel 264 + a usable session view
+    minHeight: 560,
+    title: 'Muse Hub',
+    backgroundColor: themeSource.windowBackgroundFor(darkMode),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: false,
+    },
+  };
+  if (saved && boundsOnScreen(saved)) {
+    opts.x = saved.x;
+    opts.y = saved.y;
+  }
+  win = new BrowserWindow(opts);
+  if (saved && saved.isMaximized) win.maximize();
+  win.setMenuBarVisibility(false);
+  win.loadFile('index.html');
+  win.webContents.on('before-input-event', handleKeys);
+  activeId = 'home'; // start page first; account views are created lazily on first open
+  win.on('resize', () => { layout(); queueSaveWindowState(); });
+  win.on('move', queueSaveWindowState);
+  win.on('focus', () => flushBump()); // a pending re-sort gets a fresh chance
+  win.on('close', saveWindowState);
+  win.webContents.on('did-finish-load', () => {
+    // A reloaded shell starts with no rename in progress: release a rename
+    // hold whose release message died with the old renderer (I-B).
+    holdRename = false;
+    layout();
+    sendState();
+    maybeScreenshot();
+  });
+}
+
+// Test hook: when MUSE_MULTI_SHOT is set, capture the shell (and the active
+// view, if one is open) to PNG files, then quit. Used only for verification.
+let shotDone = false;
+function maybeScreenshot() {
+  const out = process.env.MUSE_MULTI_SHOT;
+  if (!out || shotDone) return;
+  shotDone = true;
+  const grab = async () => {
+    try {
+      if (process.env.MUSE_MULTI_TEST_COLOR && accounts.length) {
+        setColor(accounts[0].id, process.env.MUSE_MULTI_TEST_COLOR);
+      }
+      if (process.env.MUSE_MULTI_TEST_AVATAR && accounts.length) {
+        setAvatarFromFile(accounts[0].id, process.env.MUSE_MULTI_TEST_AVATAR);
+      }
+      if (process.env.MUSE_MULTI_TEST_COLOR || process.env.MUSE_MULTI_TEST_AVATAR) {
+        await new Promise(r => setTimeout(r, 900)); // let the shell repaint with the new state
+      }
+      if (process.env.MUSE_MULTI_TEST_OPEN && accounts.length) {
+        switchTo(accounts[0].id);
+        await new Promise(r => setTimeout(r, 2500));
+      }
+      if (process.env.MUSE_MULTI_TEST_REORDER && accounts.length >= 2) {
+        // Move the last account to the front; with 2 accounts this swaps them.
+        const ids = accounts.map(a => a.id);
+        ids.unshift(ids.pop());
+        reorderAccounts(ids);
+        await new Promise(r => setTimeout(r, 600));
+      }
+      if (process.env.MUSE_MULTI_TEST_LOADALL) {
+        loadAllAccounts();
+        await new Promise(r => setTimeout(r, 1500));
+      }
+      if (process.env.MUSE_MULTI_TEST_SCHEME && accounts.length) {
+        // Dark-mode proof: drive the real toggle path against a probe page
+        // (MUSE_MULTI_URL points at uji-scheme.html) and record what the
+        // page itself reports for prefers-color-scheme at each step.
+        const probe = async () => {
+          const v = views.get(activeId);
+          if (!v) return null;
+          return v.webContents.executeJavaScript(`({
+            dark: matchMedia('(prefers-color-scheme: dark)').matches,
+            bg: getComputedStyle(document.body).backgroundColor,
+            changes: window.__schemeChanges || 0,
+            loadStamp: window.__loadStamp || null,
+            stateText: (document.getElementById('state') || {}).textContent || null
+          })`).catch(() => null);
+        };
+        switchTo(accounts[0].id);
+        await new Promise(r => setTimeout(r, 2500));
+        const seq = {};
+        seq.initial = await probe();
+        seq.initialThemeSource = nativeTheme.themeSource;
+        setDarkMode(true);
+        await new Promise(r => setTimeout(r, 1000));
+        seq.afterDark = await probe();
+        const v = views.get(activeId);
+        if (v) {
+          const img = await v.webContents.capturePage();
+          fs.writeFileSync(out.replace(/\.png$/, '-darkview.png'), img.toPNG());
+        }
+        setDarkMode(false);
+        await new Promise(r => setTimeout(r, 1000));
+        seq.afterLight = await probe();
+        // Leave the persisted preference exactly as the run found it.
+        setDarkMode(seq.initialThemeSource === 'dark');
+        try { fs.writeFileSync(out + '.scheme.json', JSON.stringify(seq, null, 2)); } catch (_) {}
+      }
+      if (process.env.MUSE_MULTI_TEST_REPLY && accounts.length) {
+        // Owner's field scenario, reproduced: open the account (the mock
+        // page at MUSE_MULTI_URL starts a simulated reply ~1s after
+        // load), go back to Beranda so the view is hidden, and wait for
+        // the main-process poller to record the finish as UNREAD.
+        const id = accounts[0].id;
+        switchTo(id);
+        await new Promise(r => setTimeout(r, 1500));
+        switchTo('home');
+        const t0 = Date.now();
+        let entry = null;
+        while (Date.now() - t0 < 30000) {
+          entry = stats.accounts[id] || null;
+          if (entry && entry.repliesToday >= 1 && entry.unread >= 1) break;
+          await new Promise(r => setTimeout(r, 500));
+        }
+        entry = stats.accounts[id] || null;
+        const okReply = !!(entry && entry.repliesToday >= 1 && entry.unread >= 1);
+        try { fs.writeFileSync(out + '.reply.json', JSON.stringify({ ok: okReply, entry, elapsedMs: Date.now() - t0 }, null, 2)); } catch (_) {}
+      }
+      if (process.env.MUSE_MULTI_TEST_SETTINGS) {
+        switchTo('settings');
+        await new Promise(r => setTimeout(r, 900));
+      }
+      if (process.env.MUSE_MULTI_TEST_LASTOPEN && accounts.length) {
+        switchTo(accounts[0].id); // stamps lastOpenedAt on the first account
+        await new Promise(r => setTimeout(r, 600));
+        switchTo('home'); // back to Beranda so the card label shows in the capture
+        await new Promise(r => setTimeout(r, 600));
+      }
+      if (process.env.MUSE_MULTI_TEST_RENAME && activeId !== 'home') {
+        win.webContents.send('accounts:rename-request', activeId);
+        await new Promise(r => setTimeout(r, 800));
+      }
+      const shell = await win.webContents.capturePage();
+      fs.writeFileSync(out.replace(/\.png$/, '-shell.png'), shell.toPNG());
+      const active = views.get(activeId);
+      if (active) {
+        const img = await active.webContents.capturePage();
+        fs.writeFileSync(out, img.toPNG());
+      }
+    } catch (e) {
+      try { fs.writeFileSync(out + '.err.txt', String(e)); } catch (_) {}
+    }
+    app.quit();
+  };
+  setTimeout(grab, 3000);
+  setTimeout(grab, 30000); // hard fallback
+}
+
+app.whenReady().then(() => {
+  loadAccounts();
+  loadStats();
+  loadTokenCache();
+  loadPrefs();
+
+  ipcMain.handle('accounts:switch', (_e, id) => switchTo(id));
+  ipcMain.handle('accounts:load-all', () => loadAllAccounts());
+  ipcMain.handle('accounts:reorder', (_e, ids) => reorderAccounts(ids));
+  ipcMain.handle('accounts:add', () => addAccount());
+  ipcMain.handle('accounts:remove-confirm', async (_e, id) => {
+    const acct = accounts.find(a => a.id === id);
+    if (acct && (await confirmRemove(acct))) await removeAccount(id);
+  });
+  ipcMain.handle('accounts:rename', (_e, id, name) => {
+    const acct = accounts.find(a => a.id === id);
+    const clean = String(name || '').trim().slice(0, 40);
+    if (acct && clean) {
+      acct.name = clean;
+      saveAccounts();
+      sendState();
+    }
+  });
+  ipcMain.on('accounts:context-menu', (_e, id) => showContextMenu(id));
+  ipcMain.on('ui:busy', (_e, on) => setUiBusy(on === true));
+  ipcMain.handle('prefs:set-dark', (_e, on) => setDarkMode(on === true));
+  ipcMain.handle('accounts:pick-avatar', (_e, id) => pickAvatar(id));
+  ipcMain.handle('accounts:toggle-mute', (_e, id) => {
+    const acct = accounts.find(a => a.id === id);
+    if (!acct) return false;
+    acct.muted = !acct.muted;
+    saveAccounts();
+    sendState();
+    return acct.muted;
+  });
+  ipcMain.handle('accounts:open-external', (_e, id) => {
+    const url = lastUrls.get(id) || HOME_URL;
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+      shell.openExternal(url);
+      return true;
+    }
+    return false;
+  });
+  ipcMain.on('badge:set', (_e, pngDataUrl) => {
+    if (!win || win.isDestroyed()) return;
+    if (!pngDataUrl) {
+      try { win.setOverlayIcon(null); } catch (_) {}
+      return;
+    }
+    try {
+      const img = nativeImage.createFromDataURL(String(pngDataUrl));
+      if (!img.isEmpty()) {
+        const total = statsTotals().unreadTotal;
+        win.setOverlayIcon(img, total > 99 ? '99+ balasan belum dibaca' : total + ' balasan belum dibaca');
+      }
+    } catch (_) { /* overlay is cosmetic; never let it break the app */ }
+  });
+  ipcMain.handle('tokens:refresh', async () => {
+    await refreshAllTokens({ force: true });
+    return { ok: true };
+  });
+  // External links from the settings page: https only, and only the
+  // handful of hosts the shell itself names. Anything else is refused.
+  ipcMain.handle('app:open-url', (_e, url) => {
+    try {
+      const u = new URL(String(url || ''));
+      const allowed = new Set(['instagram.com', 'www.instagram.com', 'threads.com', 'www.threads.com', 'tiktok.com', 'www.tiktok.com', 'github.com']);
+      if (u.protocol === 'https:' && allowed.has(u.hostname)) {
+        shell.openExternal(u.href);
+        return true;
+      }
+    } catch (_) { /* malformed URL: refuse */ }
+    return false;
+  });
+  ipcMain.handle('update:check', () => runUpdateCheck());
+  ipcMain.handle('update:open', () => {
+    if (updateInfo && typeof updateInfo.url === 'string' && updateInfo.url.startsWith('https://')) {
+      shell.openExternal(updateInfo.url);
+      return true;
+    }
+    return false;
+  });
+  ipcMain.handle('nav', (_e, action) => {
+    const view = views.get(activeId);
+    if (!view) return;
+    const wc = view.webContents;
+    if (action === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+    if (action === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+    if (action === 'reload') wc.reload();
+    if (action === 'home') wc.loadURL(HOME_URL);
+  });
+
+  createWindow();
+
+  // Token quotas: first refresh of the run, in the background (accounts
+  // without a live login simply stay "belum dimuat").
+  refreshAllTokens();
+
+  // Reply-finish polling (see pollReplies): main-process timers are not
+  // subject to page throttling, so this keeps its cadence whatever the
+  // views' visibility.
+  setInterval(pollReplies, REPLY_POLL_MS);
+
+  // Automatic update check: at most once per 24 hours, and only when a
+  // release repository is configured (shipped empty = fully silent).
+  if (updater.RELEASE_REPO) {
+    const cache = loadUpdateCache();
+    if (cache.latest && updater.isUpdateAvailable(cache.latest, APP_VERSION) && cache.url) {
+      updateInfo = { version: cache.latest, url: cache.url };
+    }
+    if (updater.shouldAutoCheck(cache.lastCheckAt || 0, Date.now())) {
+      runUpdateCheck().catch(() => {});
+    }
+  }
+});
+
+app.on('window-all-closed', () => app.quit());

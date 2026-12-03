@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Muse Hub</title>
+<style>
+  /* Kerangka sidebar ala Kuromuci Hub (mockup hub-1/hub-2 yang di-ACC Owner):
+     sidebar 236px, panel putih radius 14/16, aksen #2f7bff, tema terang bawaan.
+     Mode gelap hanya mengubah variabel kerangka ini — isi web muse.ai tidak disentuh.
+     GEOMETRI: sidebar 236px, panel info 264px, header sesi 63px + strip web 34px
+     harus sama dengan konstanta di main.js (SIDE_W/INFO_W/VIEW_TOP). */
+  :root {
+    --bg:#f2f3f5; --panel:#ffffff; --panel2:#f7f8fa; --side:#fafbfc; --line:#e7e9ec;
+    --txt:#17191d; --sub:#6b7280; --mut:#9aa0aa;
+    --accent:#2f7bff; --green:#22c55e; --green-d:#12805c; --green-bg:#e5f7ec;
+    --danger:#f04438; --warn:#f5b83d; --warn-t:#a86e00;
+    --shadow:0 1px 3px rgba(23,25,29,.06);
+  }
+  body.dark {
+    --bg:#17181d; --panel:#1f2126; --panel2:#26282f; --side:#1b1c21; --line:#2f3138;
+    --txt:#eceef2; --sub:#a3a8b0; --mut:#71767f;
+    --green-d:#4ade80; --green-bg:rgba(34,197,94,.14); --warn-t:#f5b83d;
+    --shadow:0 1px 3px rgba(0,0,0,.35);
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
+  body {
+    font-family:"Segoe UI", system-ui, -apple-system, sans-serif;
+    background:var(--bg); color:var(--txt); display:flex; height:100vh; overflow:hidden;
+  }
+  button { font-family:inherit; cursor:pointer; }
+  .ini { border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center; font-weight:700; color:#fff; }
+  img.ava { border-radius:50%; object-fit:cover; flex:none; display:block; }
+  /* Avatar piksel bawaan (v1.5.2): ubin SVG dari main process; bentuk ubin
+     sudut membulat digambar di dalam SVG-nya sendiri, jadi wadahnya polos. */
+  .pix { flex:none; display:block; }
+  .pix svg { display:block; width:100%; height:100%; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--mut); flex:none; }
+  .dot.ok { background:var(--green); } .dot.warn { background:var(--warn); }
+  .btn { background:var(--panel); border:1px solid var(--line); color:var(--txt); font-size:13.5px; font-weight:600; padding:8px 14px; border-radius:9px; }
+  .btn:hover { background:var(--panel2); }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn.primary:hover { background:var(--accent); opacity:.92; }
+  .btn.danger { color:var(--danger); }
+  .btn.small { padding:5px 10px; font-size:12.5px; border-radius:8px; }
+  .btn:disabled { opacity:.55; cursor:default; }
+  .chip { font-size:11px; font-weight:700; border-radius:8px; padding:2px 8px; display:inline-block; white-space:nowrap; }
+  .chip.ok { background:var(--green-bg); color:var(--green-d); }
+  .chip.gray { background:var(--panel2); color:var(--sub); box-shadow:inset 0 0 0 1px var(--line); }
+  .chip.warn { background:rgba(245,184,61,.16); color:var(--warn-t); }
+  .chip.bad { background:rgba(240,68,56,.12); color:var(--danger); }
+
+  /* ---------- Sidebar (ala .side Hub) ---------- */
+  #side { width:236px; background:var(--side); border-right:1px solid var(--line); display:flex; flex-direction:column; flex:none; padding:16px 12px; height:100vh; }
+  .logo { display:flex; align-items:center; gap:9px; padding:2px 8px 14px; }
+  .logo .mark { width:28px; height:28px; border-radius:8px; background:#17191d; box-shadow:inset 0 0 0 1px var(--line); display:flex; align-items:center; justify-content:center; flex:none; }
+  .logo b { font-size:15px; line-height:1.2; }
+  .nav a { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:9px; font-size:14px; color:var(--sub); margin-bottom:2px; cursor:pointer; user-select:none; }
+  .nav a:hover { background:var(--panel2); }
+  .nav a.on { background:var(--panel2); font-weight:600; color:var(--txt); box-shadow:inset 0 0 0 1px var(--line); }
+  .lbl { font-size:12px; color:var(--mut); padding:0 10px 6px; display:flex; justify-content:space-between; align-items:center; margin-top:18px; flex:none; }
+  .lbl button { background:none; border:none; color:var(--mut); font-size:16px; line-height:1; cursor:pointer; padding:0 2px; }
+  .lbl button:hover { color:var(--txt); }
+  #acctList { overflow-y:auto; flex:1 1 auto; min-height:0; }
+  .acct { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:9px; cursor:pointer; margin-bottom:2px; user-select:none; }
+  .acct:hover { background:var(--panel2); }
+  .acct.on { background:var(--panel2); box-shadow:inset 0 0 0 1px var(--line); }
+  .acct .ini, .acct img.ava { width:32px; height:32px; font-size:11.5px; }
+  .acct .pix { width:32px; height:32px; }
+  .acct .mid { flex:1; min-width:0; }
+  .acct .nm { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .acct .st { font-size:11.5px; color:var(--mut); margin-top:1px; display:flex; align-items:center; gap:5px; white-space:nowrap; }
+  .acct .st.warn { color:var(--warn-t); }
+  .acct .bdg { margin-left:auto; background:var(--danger); color:#fff; font-size:11px; font-weight:700; border-radius:10px; padding:1px 6px; flex:none; }
+  .acct input.rename {
+    font:inherit; font-size:14px; font-weight:600; width:100%; min-width:0;
+    padding:1px 6px; border:1px solid var(--accent); border-radius:6px;
+    background:var(--panel); color:var(--txt); outline:none;
+  }
+  .loadall { margin-top:10px; width:100%; text-align:center; flex:none; }
+  .side-foot { margin-top:12px; border-top:1px solid var(--line); padding-top:12px; flex:none; }
+  .mode { display:flex; align-items:center; gap:10px; padding:8px 10px; font-size:14px; color:var(--sub); }
+  .switch { margin-left:auto; width:36px; height:20px; border-radius:12px; background:#dfe3e8; position:relative; flex:none; border:none; cursor:pointer; }
+  body.dark .switch { background:#3a3d45; }
+  .switch::after { content:""; position:absolute; left:3px; top:3px; width:14px; height:14px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25); transition:left .15s; }
+  .switch.on { background:var(--accent); }
+  .switch.on::after { left:19px; }
+  .gwstat { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--sub); padding:4px 10px 0; }
+
+  /* ---------- Rangka tengah ---------- */
+  #center { flex:1; display:flex; min-width:0; height:100vh; }
+  #main { flex:1; min-width:0; display:flex; flex-direction:column; background:var(--bg); }
+
+  /* ---------- Beranda (ala layar Ringkasan Hub) ---------- */
+  #homePage { flex:1; overflow-y:auto; padding:20px 26px 28px; display:none; }
+  #homePage.show { display:block; }
+  .crumb { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .crumb h1 { font-size:21px; font-weight:700; }
+  .crumb .sp { margin-left:auto; display:flex; gap:9px; align-items:center; }
+  #loadAllStatus { font-size:12.5px; color:var(--mut); }
+  .subnote { font-size:13px; color:var(--sub); margin-top:6px; max-width:760px; line-height:1.55; }
+  #updateBanner {
+    display:none; margin-top:16px; align-items:center; gap:14px;
+    background:var(--panel); border:1px solid var(--accent); border-radius:14px;
+    padding:14px 18px; font-size:14px; box-shadow:var(--shadow);
+  }
+  #updateBanner.show { display:flex; }
+  #updateBanner .sp { flex:1 1 auto; }
+  .stats { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; margin-top:18px; }
+  .stat { background:var(--panel); border-radius:14px; padding:16px 18px; box-shadow:var(--shadow); }
+  .stat .v { font-size:24px; font-weight:700; }
+  .stat .v.red { color:var(--danger); }
+  .stat .l { font-size:12.5px; color:var(--mut); margin-top:2px; line-height:1.45; }
+  .secttl { font-size:16px; font-weight:700; margin-top:22px; }
+  .rows { margin-top:12px; background:var(--panel); border-radius:16px; box-shadow:var(--shadow); padding:6px 18px; }
+  .rowitem { display:flex; gap:12px; align-items:center; padding:12px 2px; border-bottom:1px solid var(--panel2); cursor:pointer; }
+  .rowitem:last-child { border-bottom:none; }
+  .rowitem .ini, .rowitem img.ava { width:38px; height:38px; font-size:13px; }
+  .rowitem .pix { width:38px; height:38px; }
+  .rowitem .nm { font-size:14px; font-weight:600; }
+  .rowitem .ds { font-size:12.5px; color:var(--mut); margin-top:1px; }
+  .rowitem .end { margin-left:auto; display:flex; gap:7px; align-items:center; flex:none; }
+  .panel { background:var(--panel); border-radius:16px; padding:18px; box-shadow:var(--shadow); margin-top:16px; }
+  .panel h2 { font-size:16px; font-weight:700; }
+  .panel p { font-size:13.5px; color:var(--sub); line-height:1.6; margin-top:6px; }
+  .updrow { display:none; align-items:center; gap:10px; margin-top:16px; }
+  .updrow.show { display:flex; }
+  #updateStatus { font-size:12.5px; color:var(--mut); }
+  .footer { margin-top:20px; text-align:center; font-size:12px; color:var(--mut); }
+
+  /* ---------- Blok kuota token (Beranda + panel info) ---------- */
+  .tok { margin-top:5px; }
+  .tok .l1 { display:flex; align-items:center; gap:8px; font-size:12.5px; }
+  .tok .plan { font-weight:700; color:var(--txt); }
+  .tokbar { width:84px; height:6px; border-radius:3px; background:var(--panel2); box-shadow:inset 0 0 0 1px var(--line); overflow:hidden; flex:none; }
+  .tokbar i { display:block; height:100%; background:var(--accent); border-radius:3px; }
+  .tok .dim { font-size:11.5px; color:var(--mut); margin-top:2px; }
+  .tok .stale { font-size:11.5px; color:var(--warn-t); margin-top:2px; }
+
+  /* ---------- Pengaturan ---------- */
+  #settingsPage { flex:1; overflow-y:auto; padding:20px 26px 28px; display:none; }
+  #settingsPage.show { display:block; }
+  #settingsPage h1 { font-size:21px; font-weight:700; }
+  .socrow { display:flex; gap:9px; flex-wrap:wrap; margin-top:10px; }
+
+  /* ---------- Sesi akun (ala layar Chat Hub) ---------- */
+  #sessionPage { flex:1; display:none; flex-direction:column; min-height:0; background:var(--panel); }
+  #sessionPage.show { display:flex; }
+  .chead { height:63px; flex:none; padding:0 18px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:11px; background:var(--panel); }
+  .chead .ini, .chead img.ava { width:40px; height:40px; font-size:14px; }
+  .chead .pix { width:40px; height:40px; }
+  .chead .nm { font-size:15.5px; font-weight:600; }
+  .chead .st { font-size:12.5px; color:var(--green-d); }
+  .chead .st.warn { color:var(--warn-t); }
+  .chead .st.mut { color:var(--mut); }
+  .chead .acts { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  .gwchip { display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--sub); border:1px solid var(--line); padding:5px 10px; border-radius:16px; white-space:nowrap; }
+  .webstrip { height:34px; flex:none; background:var(--panel2); border-bottom:1px solid var(--line); padding:0 18px; display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--sub); }
+  .webstrip .lk { width:8px; height:8px; border-radius:50%; background:var(--mut); flex:none; }
+  .webstrip .lk.ok { background:var(--green); }
+  .webstrip b { color:var(--txt); font-weight:600; }
+  .webstrip .url { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .webstrip .navbtns { margin-left:auto; display:flex; gap:4px; flex:none; }
+  .webstrip .navbtns button {
+    width:24px; height:24px; border-radius:7px; border:1px solid transparent;
+    background:none; color:var(--sub); font-size:13px; line-height:1; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .webstrip .navbtns button:hover { background:var(--panel); border-color:var(--line); color:var(--txt); }
+  #viewSpacer { flex:1; min-height:0; background:var(--panel); }
+
+  /* ---------- Panel info akun (ala .cinfo Hub) ---------- */
+  #infoPanel { width:264px; background:var(--panel); border-left:1px solid var(--line); padding:20px 16px; flex:none; overflow-y:auto; display:none; }
+  #infoPanel.show { display:block; }
+  #infoPanel .big { margin:4px auto 8px; }
+  #infoPanel img.big { width:76px; height:76px; border-radius:50%; object-fit:cover; display:block; }
+  #infoPanel .ini.big { width:76px; height:76px; font-size:26px; display:flex; }
+  #infoPanel .pix.big { width:76px; height:76px; }
+  #infoPanel .chg { display:block; margin:0 auto; background:none; border:1px solid var(--line); color:var(--accent); font-size:12px; font-weight:600; border-radius:14px; padding:4px 12px; cursor:pointer; }
+  #infoPanel .nm { text-align:center; font-size:16.5px; font-weight:700; margin-top:10px; word-break:break-word; }
+  #infoPanel .rl { text-align:center; font-size:13px; color:var(--sub); margin-top:2px; line-height:1.5; }
+  #infoPanel .ccard { background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:11px 13px; font-size:12.5px; color:var(--sub); line-height:1.55; margin-top:14px; }
+  #infoPanel .ccard b { color:var(--txt); }
+  #infoPanel .ccard .ok { color:var(--green-d); font-weight:700; }
+  #infoPanel .ccard .warn { color:var(--warn-t); font-weight:700; }
+  #infoPanel h4 { font-size:11px; letter-spacing:1.3px; color:var(--mut); margin:18px 0 9px; }
+  #infoPanel .acts { display:flex; flex-direction:column; gap:7px; }
+  #infoPanel .acts .btn { width:100%; text-align:center; }
+</style>
+</head>
+<body>
+  <!-- ===== SIDEBAR ala Hub ===== -->
+  <aside id="side">
+    <div class="logo">
+      <div class="mark"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M13 2 4.5 13.5H11L9.8 22 19 10h-6.5L13 2z"/></svg></div>
+      <b>Muse<br>Hub</b>
+    </div>
+    <nav class="nav">
+      <a id="navHome"><span>&#9673;</span> Beranda</a>
+      <a id="navSession"><span>&#9638;</span> Sesi akun</a>
+      <a id="navSettings"><span>&#9881;</span> Pengaturan</a>
+    </nav>
+
+    <div class="lbl"><span>AKUN CLAUDE</span><button id="addAcct" title="Tambah akun (Ctrl+T)">+</button></div>
+    <div id="acctList"></div>
+
+    <button class="btn small loadall" id="loadAllSide">Muat semua akun</button>
+
+    <div class="side-foot">
+      <div class="mode"><span>&#9790;</span> Mode gelap
+        <button class="switch" id="darkSwitch" aria-label="Ganti mode gelap/terang"></button>
+      </div>
+      <div class="gwstat"><span class="dot ok"></span> v1.5.5 &middot; sesi tersimpan lokal</div>
+    </div>
+  </aside>
+
+  <div id="center">
+    <div id="main">
+      <!-- ===== BERANDA Ringkasan ala Hub ===== -->
+      <section id="homePage">
+        <div class="crumb">
+          <h1>Beranda</h1>
+          <div class="sp">
+            <span id="loadAllStatus"></span>
+            <button class="btn" id="refreshTokensBtn">Segarkan kuota</button>
+            <button class="btn" id="loadAllHome">Muat semua akun</button>
+            <button class="btn primary" id="addHome">+ Tambah akun</button>
+          </div>
+        </div>
+        <p class="subnote">Satu aplikasi buat semua akun Muse kamu. Tiap akun login di sesinya sendiri dan tetap tersimpan di PC ini &mdash; pilih akun di sidebar kiri buat membuka sesinya, atau buka dari daftar di bawah. Daftar akun mengurutkan diri mengikuti aktivitas terbaru: akun yang balasannya baru selesai naik ke paling atas.</p>
+
+        <div id="updateBanner">
+          <span class="sp" id="updateText"></span>
+          <button class="btn primary" id="updateBtn">Unduh versi baru</button>
+        </div>
+
+        <div class="stats" id="tiles"></div>
+
+        <div class="secttl">Pilih Akun</div>
+        <div class="rows" id="rows"></div>
+
+        <div class="panel">
+          <h2>Sebelum mulai, baca ini dulu</h2>
+          <p>Muse Hub bukan aplikasi resmi Meta. Login tetap dilakukan di halaman Muse &mdash; aplikasi ini tidak pernah melihat atau menyimpan kata sandimu. Sesi tiap akun tersimpan lokal di PC ini dan terpisah satu sama lain. Memakai banyak akun sekaligus sepenuhnya tanggung jawab pemakai; aplikasi ini tidak mengakali verifikasi atau batas apa pun dari Muse.</p>
+        </div>
+
+        <div class="updrow" id="updRow">
+          <button class="btn small" id="updCheckBtn">Periksa update</button>
+          <span id="updateStatus"></span>
+        </div>
+        <div class="footer">Muse Hub v1.5.5 &middot; &copy; 2026 Pican Dev by GegeVision</div>
+      </section>
+
+      <!-- ===== PENGATURAN ===== -->
+      <section id="settingsPage">
+        <h1>Pengaturan</h1>
+        <p class="subnote">Tentang aplikasi ini, akun sosial pengembangnya, dan kode sumbernya.</p>
+
+        <div class="panel">
+          <h2>Muse Hub</h2>
+          <p id="devVersion">Versi </p>
+          <p>Dikembangkan oleh Pican Dev — Gege Vision</p>
+          <p>Muse Hub adalah aplikasi desktop penampung banyak akun Muse. Tiap akun punya sesi login sendiri yang tersimpan lokal di PC ini dan terpisah satu sama lain, jadi kamu bisa berpindah akun tanpa keluar-masuk berulang kali.</p>
+          <p>Aplikasi pribadi, bukan produk resmi Meta.</p>
+        </div>
+
+        <div class="panel">
+          <h2>Sosial Media</h2>
+          <p>Akun pribadi pengembang di tiga platform:</p>
+          <div class="socrow">
+            <button class="btn small socbtn" data-url="https://instagram.com/indikichristiiwin">Instagram</button>
+            <button class="btn small socbtn" data-url="https://www.threads.com/@indikichristiiwin">Threads</button>
+            <button class="btn small socbtn" data-url="https://www.tiktok.com/@indikichristiiwin">TikTok</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Kode Sumber</h2>
+          <p>Kode sumber Muse Hub disimpan di GitHub:</p>
+          <div class="socrow">
+            <button class="btn small" id="githubBtn" disabled>GitHub — segera</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== SESI AKUN ala layar Chat Hub ===== -->
+      <section id="sessionPage">
+        <div class="chead" id="chead"></div>
+        <div class="webstrip" id="webstrip"></div>
+        <div id="viewSpacer"></div>
+      </section>
+    </div>
+
+    <!-- ===== PANEL INFO akun ===== -->
+    <aside id="infoPanel"></aside>
+  </div>
+
+<script>
+  const acctListEl = document.getElementById('acctList');
+  const homeEl = document.getElementById('homePage');
+  const sessionEl = document.getElementById('sessionPage');
+  const infoEl = document.getElementById('infoPanel');
+  const cheadEl = document.getElementById('chead');
+  const webstripEl = document.getElementById('webstrip');
+  const tilesEl = document.getElementById('tiles');
+  const rowsEl = document.getElementById('rows');
+  const bannerEl = document.getElementById('updateBanner');
+  const bannerTextEl = document.getElementById('updateText');
+  const updRowEl = document.getElementById('updRow');
+  const updStatusEl = document.getElementById('updateStatus');
+  const navHomeEl = document.getElementById('navHome');
+  const navSessionEl = document.getElementById('navSession');
+  const navSettingsEl = document.getElementById('navSettings');
+  const settingsEl = document.getElementById('settingsPage');
+  const darkSwitchEl = document.getElementById('darkSwitch');
+  const loadAllStatus = document.getElementById('loadAllStatus');
+  let state = { accounts: [], activeId: 'home', darkMode: false };
+  let rowRefs = new Map();
+  let renamingId = null;
+  let renderDeferred = false; // a state push arrived mid rename (finding I-3 pattern)
+
+  // Two-letter monogram in the Hub mock style ("Mu", "Jo", "Mi").
+  function initialsOf(name) {
+    const w = (String(name || '').trim().split(/\s+/)[0]) || 'M';
+    return (w[0] || 'M').toUpperCase() + (w[1] ? w[1].toLowerCase() : '');
+  }
+  // Honest status from the same URL heuristic as the stats tile (R13):
+  // a login-page URL means "perlu login"; any other loaded URL means the
+  // session is in; never loaded means exactly that.
+  function statusOf(acct) {
+    if (acct.needsLogin) return { key: 'warn', label: 'Perlu login' };
+    if (acct.url) return { key: 'ok', label: 'Sudah login' };
+    return { key: 'none', label: 'Belum dibuka' };
+  }
+  function lastOpenedLabel(acct) {
+    if (!acct.lastOpenedAt) return 'Belum pernah dibuka';
+    const diff = Date.now() - acct.lastOpenedAt;
+    const menit = Math.floor(diff / 60000);
+    if (menit < 1) return 'Terakhir dibuka baru saja';
+    if (menit < 60) return 'Terakhir dibuka ' + menit + ' menit lalu';
+    const jam = Math.floor(menit / 60);
+    if (jam < 24) return 'Terakhir dibuka ' + jam + ' jam lalu';
+    const hari = Math.floor(jam / 24);
+    if (hari === 1) return 'Terakhir dibuka kemarin';
+    if (hari < 7) return 'Terakhir dibuka ' + hari + ' hari lalu';
+    const tgl = new Date(acct.lastOpenedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+    return 'Terakhir dibuka ' + tgl;
+  }
+  function replyWhenLabel(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    const jam = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(':', '.');
+    const now = new Date();
+    const sameDay = d.toDateString() === now.toDateString();
+    if (sameDay) return 'pukul ' + jam;
+    const y = new Date(now); y.setDate(y.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return 'kemarin pukul ' + jam;
+    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) + ' pukul ' + jam;
+  }
+  function faceEl(acct, cls, small) {
+    if (acct.avatarUrl) {
+      const img = document.createElement('img');
+      img.className = 'ava' + (cls ? ' ' + cls : '');
+      img.src = acct.avatarUrl;
+      img.alt = '';
+      return img;
+    }
+    // Default face since v1.5.2: the pixel wordmark, pre-rendered by the
+    // main process (lib/pixel-avatar.js). The small variant serves the
+    // 32px sidebar, where the full design's shadow would melt the glyphs.
+    const svg = small ? acct.avatarSvgSm : acct.avatarSvg;
+    if (svg) {
+      const pix = document.createElement('span');
+      pix.className = 'pix' + (cls ? ' ' + cls : '');
+      pix.innerHTML = svg;
+      return pix;
+    }
+    const ini = document.createElement('span');
+    ini.className = 'ini' + (cls ? ' ' + cls : '');
+    ini.style.background = acct.color.c1;
+    ini.textContent = initialsOf(acct.name);
+    return ini;
+  }
+
+  let lastBadgeSvg;
+  let badgeGen = 0; // generation guard (finding I-2): a slow badge image
+  // must never overwrite a newer badge state
+  function drawBadge() {
+    const svg = state.badgeSvg || null;
+    if (svg === lastBadgeSvg) return;
+    lastBadgeSvg = svg;
+    const gen = ++badgeGen;
+    if (!svg) { window.museMulti.setBadge(null); return; }
+    const img = new Image();
+    img.onload = () => {
+      if (gen !== badgeGen) return;
+      try {
+        const c = document.createElement('canvas');
+        c.width = 32; c.height = 32;
+        c.getContext('2d').drawImage(img, 0, 0, 32, 32);
+        window.museMulti.setBadge(c.toDataURL('image/png'));
+      } catch (_) {}
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+
+  function startRename(id) {
+    const ref = rowRefs.get(id);
+    if (!ref || renamingId) return;
+    renamingId = id;
+    window.museMulti.setBusy(true); // hold activity re-sorts (R12)
+    const { nmEl, acct } = ref;
+    const input = document.createElement('input');
+    input.className = 'rename';
+    input.value = acct.name;
+    input.maxLength = 40;
+    nmEl.replaceWith(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const commit = async (save) => {
+      if (done) return;
+      done = true;
+      const name = input.value.trim();
+      renamingId = null;
+      window.museMulti.setBusy(false);
+      if (save && name && name !== acct.name) {
+        await window.museMulti.rename(id, name); // main pushes fresh state
+      } else {
+        render();
+      }
+      if (renderDeferred) { renderDeferred = false; render(); }
+    };
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') commit(true);
+      if (ev.key === 'Escape') commit(false);
+      ev.stopPropagation();
+    });
+    input.addEventListener('blur', () => commit(true));
+    input.addEventListener('click', (ev) => ev.stopPropagation());
+    input.addEventListener('dblclick', (ev) => ev.stopPropagation());
+  }
+
+  function renderSidebar() {
+    acctListEl.innerHTML = '';
+    rowRefs = new Map();
+    for (const acct of state.accounts) {
+      const st = statusOf(acct);
+      const row = document.createElement('div');
+      row.className = 'acct' + (acct.id === state.activeId ? ' on' : '');
+      row.appendChild(faceEl(acct, '', true));
+      const mid = document.createElement('div');
+      mid.className = 'mid';
+      const nm = document.createElement('div');
+      nm.className = 'nm';
+      nm.textContent = acct.name;
+      nm.title = 'Klik dua kali untuk ganti nama';
+      nm.addEventListener('dblclick', (ev) => { ev.stopPropagation(); startRename(acct.id); });
+      const stEl = document.createElement('div');
+      stEl.className = 'st' + (st.key === 'warn' ? ' warn' : '');
+      const dot = document.createElement('span');
+      dot.className = 'dot' + (st.key === 'ok' ? ' ok' : st.key === 'warn' ? ' warn' : '');
+      stEl.appendChild(dot);
+      const stTx = document.createElement('span');
+      stTx.textContent = st.label + (acct.muted ? ' \u00B7 dibisukan' : '');
+      stEl.appendChild(stTx);
+      mid.appendChild(nm);
+      mid.appendChild(stEl);
+      row.appendChild(mid);
+      if (acct.unread > 0) {
+        const b = document.createElement('span');
+        b.className = 'bdg';
+        b.textContent = acct.unread > 99 ? '99+' : String(acct.unread);
+        b.title = acct.unread + ' balasan belum dibaca';
+        row.appendChild(b);
+      }
+      row.addEventListener('click', () => window.museMulti.switchTo(acct.id));
+      row.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        window.museMulti.contextMenu(acct.id);
+      });
+      rowRefs.set(acct.id, { row, nmEl: nm, acct });
+      acctListEl.appendChild(row);
+    }
+  }
+
+  // Token quota block (v1.5.4): everything shown here is a server label
+  // from the main process's display model — the shell never computes a
+  // quota number itself. Stale data is labelled as such, never hidden.
+  function tokenBlock(acct, withFetchedAt) {
+    const wrap = document.createElement('div');
+    wrap.className = 'tok';
+    const tu = acct.tokenUsage;
+    if (!tu) {
+      const l = document.createElement('div');
+      l.className = 'dim';
+      l.textContent = 'Kuota token: belum dimuat';
+      wrap.appendChild(l);
+      return wrap;
+    }
+    const l1 = document.createElement('div');
+    l1.className = 'l1';
+    const plan = document.createElement('span');
+    plan.className = 'plan';
+    plan.textContent = tu.planLabel;
+    l1.appendChild(plan);
+    const bar = document.createElement('span');
+    bar.className = 'tokbar';
+    const fill = document.createElement('i');
+    fill.style.width = (Number.isFinite(tu.weeklyPercent) ? tu.weeklyPercent : 0) + '%';
+    bar.appendChild(fill);
+    l1.appendChild(bar);
+    const val = document.createElement('span');
+    val.textContent = tu.weeklyValueLabel || '';
+    l1.appendChild(val);
+    wrap.appendChild(l1);
+    if (tu.resetText) {
+      const l2 = document.createElement('div');
+      l2.className = 'dim';
+      l2.textContent = tu.resetText;
+      wrap.appendChild(l2);
+    }
+    const l3 = document.createElement('div');
+    l3.className = 'dim';
+    l3.textContent = tu.topupLabel + ' \u00B7 ' + tu.topupValueLabel;
+    wrap.appendChild(l3);
+    if (tu.stale) {
+      const w = document.createElement('div');
+      w.className = 'stale';
+      w.textContent = 'belum bisa disegarkan \u2014 data terakhir ' + replyWhenLabel(tu.fetchedAt);
+      wrap.appendChild(w);
+    }
+    if (withFetchedAt && tu.fetchedAt) {
+      const f = document.createElement('div');
+      f.className = 'dim';
+      f.textContent = 'Diambil ' + replyWhenLabel(tu.fetchedAt);
+      wrap.appendChild(f);
+    }
+    return wrap;
+  }
+
+  function renderHome() {
+    const st = state.stats || { accountCount: state.accounts.length, needsLoginCount: 0, repliesToday: 0, unreadTotal: 0 };
+    tilesEl.innerHTML = '';
+    const tileData = [
+      [st.accountCount, 'Akun Muse', false],
+      [st.needsLoginCount, 'Perlu login \u2014 perkiraan dari alamat terakhir yang dibuka, bukan cek sesi langsung', false],
+      [st.repliesToday, 'Balasan selesai hari ini', false],
+      [st.unreadTotal, 'Belum dibaca (semua akun)', st.unreadTotal > 0],
+    ];
+    for (const [num, cap, red] of tileData) {
+      const tile = document.createElement('div');
+      tile.className = 'stat';
+      const v = document.createElement('div');
+      v.className = 'v' + (red ? ' red' : '');
+      v.textContent = String(num);
+      const l = document.createElement('div');
+      l.className = 'l';
+      l.textContent = cap;
+      tile.appendChild(v);
+      tile.appendChild(l);
+      tilesEl.appendChild(tile);
+    }
+    if (state.update) {
+      bannerEl.classList.add('show');
+      bannerTextEl.textContent = 'Muse Hub v' + state.update.version + ' sudah tersedia (versi kamu v' + (state.version || '?') + '). Unduh dan pasang sendiri \u2014 aplikasi tidak pernah memasang update otomatis.';
+    } else {
+      bannerEl.classList.remove('show');
+    }
+    updRowEl.classList.toggle('show', Boolean(state.updateEnabled));
+
+    rowsEl.innerHTML = '';
+    for (const acct of state.accounts) {
+      const st = statusOf(acct);
+      const row = document.createElement('div');
+      row.className = 'rowitem';
+      row.appendChild(faceEl(acct));
+      const tx = document.createElement('div');
+      const nm = document.createElement('div');
+      nm.className = 'nm';
+      nm.textContent = acct.name;
+      const ds = document.createElement('div');
+      ds.className = 'ds';
+      ds.textContent = st.label + ' \u00B7 ' + lastOpenedLabel(acct);
+      tx.appendChild(nm);
+      tx.appendChild(ds);
+      tx.appendChild(tokenBlock(acct));
+      row.appendChild(tx);
+      const end = document.createElement('div');
+      end.className = 'end';
+      const chip = document.createElement('span');
+      if (acct.unread > 0) {
+        chip.className = 'chip bad';
+        chip.textContent = acct.unread + ' belum dibaca';
+      } else if (acct.needsLogin) {
+        chip.className = 'chip warn';
+        chip.textContent = 'Perlu login';
+      } else if (acct.muted) {
+        chip.className = 'chip gray';
+        chip.textContent = 'Dibisukan';
+      } else {
+        chip.className = 'chip gray';
+        chip.textContent = 'Tidak ada yang baru';
+      }
+      end.appendChild(chip);
+      const open = document.createElement('button');
+      open.className = 'btn small primary';
+      open.textContent = acct.needsLogin ? 'Buka untuk login' : 'Buka';
+      open.addEventListener('click', (ev) => { ev.stopPropagation(); window.museMulti.switchTo(acct.id); });
+      end.appendChild(open);
+      row.appendChild(end);
+      row.addEventListener('click', () => window.museMulti.switchTo(acct.id));
+      row.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        window.museMulti.contextMenu(acct.id);
+      });
+      rowsEl.appendChild(row);
+    }
+  }
+
+  function activeAccount() {
+    return state.accounts.find(a => a.id === state.activeId) || null;
+  }
+
+  function renderSession() {
+    const acct = activeAccount();
+    if (!acct) return;
+    const st = statusOf(acct);
+    cheadEl.innerHTML = '';
+    cheadEl.appendChild(faceEl(acct));
+    const who = document.createElement('div');
+    const nm = document.createElement('div');
+    nm.className = 'nm';
+    nm.textContent = acct.name;
+    const stEl = document.createElement('div');
+    stEl.className = 'st' + (st.key === 'warn' ? ' warn' : st.key === 'none' ? ' mut' : '');
+    stEl.textContent = st.key === 'ok'
+      ? 'Sudah login \u00B7 sesi aktif di PC ini' + (acct.muted ? ' \u00B7 notifikasi dibisukan' : '')
+      : st.key === 'warn'
+        ? 'Perlu login \u2014 perkiraan dari alamat terakhir yang dibuka'
+        : 'Belum dibuka \u2014 sesi dimuat saat akun dipilih';
+    who.appendChild(nm);
+    who.appendChild(stEl);
+    cheadEl.appendChild(who);
+    const acts = document.createElement('div');
+    acts.className = 'acts';
+    const gw = document.createElement('span');
+    gw.className = 'gwchip';
+    const gd = document.createElement('span');
+    gd.className = 'dot ok';
+    gw.appendChild(gd);
+    gw.appendChild(document.createTextNode('Sesi lokal \u00B7 persisten'));
+    acts.appendChild(gw);
+    const muteBtn = document.createElement('button');
+    muteBtn.className = 'btn small';
+    muteBtn.textContent = acct.muted ? 'Bunyikan' : 'Bisukan';
+    muteBtn.title = acct.muted ? 'Nyalakan lagi notifikasi akun ini' : 'Bisukan notifikasi akun ini';
+    muteBtn.addEventListener('click', () => window.museMulti.toggleMute(acct.id));
+    acts.appendChild(muteBtn);
+    const relBtn = document.createElement('button');
+    relBtn.className = 'btn small';
+    relBtn.textContent = 'Muat ulang';
+    relBtn.addEventListener('click', () => window.museMulti.nav('reload'));
+    acts.appendChild(relBtn);
+    cheadEl.appendChild(acts);
+
+    webstripEl.innerHTML = '';
+    const lk = document.createElement('span');
+    lk.className = 'lk' + (acct.url ? ' ok' : '');
+    webstripEl.appendChild(lk);
+    const urlTx = document.createElement('span');
+    urlTx.className = 'url';
+    if (acct.url) {
+      try {
+        const u = new URL(acct.url);
+        const b = document.createElement('b');
+        b.textContent = u.hostname;
+        urlTx.appendChild(b);
+        urlTx.appendChild(document.createTextNode(' ' + (u.pathname === '/' ? '/ chat' : u.pathname)));
+      } catch (_) { urlTx.textContent = acct.url; }
+    } else {
+      const b = document.createElement('b');
+      b.textContent = 'muse.ai';
+      urlTx.appendChild(b);
+      urlTx.appendChild(document.createTextNode(' / belum dimuat'));
+    }
+    webstripEl.appendChild(urlTx);
+    const navBtns = document.createElement('div');
+    navBtns.className = 'navbtns';
+    const navDefs = [
+      ['back', '\u2190', 'Kembali'],
+      ['forward', '\u2192', 'Maju'],
+      ['reload', '\u21BB', 'Muat ulang'],
+      ['home', '\u2302', 'Ke Muse'],
+    ];
+    for (const [action, glyph, title] of navDefs) {
+      const btn = document.createElement('button');
+      btn.textContent = glyph;
+      btn.title = title;
+      btn.addEventListener('click', () => window.museMulti.nav(action));
+      navBtns.appendChild(btn);
+    }
+    webstripEl.appendChild(navBtns);
+
+    renderInfo(acct);
+  }
+
+  function renderInfo(acct) {
+    const st = statusOf(acct);
+    const idx = state.accounts.findIndex(a => a.id === acct.id);
+    infoEl.innerHTML = '';
+    const face = faceEl(acct, 'big');
+    infoEl.appendChild(face);
+    const chg = document.createElement('button');
+    chg.className = 'chg';
+    chg.textContent = 'Ganti foto';
+    chg.addEventListener('click', () => window.museMulti.pickAvatar(acct.id));
+    infoEl.appendChild(chg);
+    const nm = document.createElement('div');
+    nm.className = 'nm';
+    nm.textContent = acct.name;
+    infoEl.appendChild(nm);
+    const rl = document.createElement('div');
+    rl.className = 'rl';
+    rl.textContent = 'Akun Muse \u00B7 urutan ' + (idx + 1) + ' dari ' + state.accounts.length;
+    infoEl.appendChild(rl);
+
+    const card1 = document.createElement('div');
+    card1.className = 'ccard';
+    if (st.key === 'ok') {
+      card1.innerHTML = '<b>Status sesi</b> \u00B7 <span class="ok">Sudah login</span><br>Login tersimpan lokal di PC ini \u2014 tidak perlu masuk ulang. ' +
+        (acct.lastOpenedAt ? lastOpenedLabel(acct).replace('Terakhir', 'Sesi terakhir') + '.' : '');
+    } else if (st.key === 'warn') {
+      card1.innerHTML = '<b>Status sesi</b> \u00B7 <span class="warn">Perlu login</span><br>Alamat terakhir yang dibuka adalah halaman masuk (perkiraan dari alamat, bukan cek sesi langsung). Buka sesi ini untuk login.';
+    } else {
+      card1.innerHTML = '<b>Status sesi</b> \u00B7 Belum dibuka<br>Sesi akun ini belum pernah dimuat di PC ini.';
+    }
+    infoEl.appendChild(card1);
+
+    const card2 = document.createElement('div');
+    card2.className = 'ccard';
+    let notif = '<b>Notifikasi</b> \u00B7 <b>' + (acct.unread > 0 ? acct.unread + ' balasan belum dibaca' : 'Tidak ada balasan baru') + '</b><br>';
+    notif += acct.muted
+      ? 'Notifikasi dibisukan untuk akun ini \u2014 balasan yang selesai tidak memunculkan pemberitahuan.'
+      : 'Notifikasi aktif \u2014 akun ini tidak dibisukan.';
+    if (acct.lastReplyAt) notif += ' Balasan terakhir selesai ' + replyWhenLabel(acct.lastReplyAt) + '.';
+    card2.innerHTML = notif;
+    infoEl.appendChild(card2);
+
+    const card3 = document.createElement('div');
+    card3.className = 'ccard';
+    const card3Title = document.createElement('b');
+    card3Title.textContent = 'Kuota token';
+    card3.appendChild(card3Title);
+    card3.appendChild(tokenBlock(acct, true));
+    infoEl.appendChild(card3);
+
+    const h4 = document.createElement('h4');
+    h4.textContent = 'AKSI AKUN';
+    infoEl.appendChild(h4);
+    const acts = document.createElement('div');
+    acts.className = 'acts';
+    const renameBtn = document.createElement('button');
+    renameBtn.className = 'btn small';
+    renameBtn.textContent = 'Ganti nama';
+    renameBtn.addEventListener('click', () => startRename(acct.id));
+    acts.appendChild(renameBtn);
+    const extBtn = document.createElement('button');
+    extBtn.className = 'btn small';
+    extBtn.textContent = 'Buka di browser';
+    extBtn.addEventListener('click', () => window.museMulti.openExternal(acct.id));
+    acts.appendChild(extBtn);
+    const delBtn = document.createElement('button');
+    delBtn.className = 'btn small danger';
+    delBtn.textContent = 'Hapus akun';
+    delBtn.addEventListener('click', () => window.museMulti.removeWithConfirm(acct.id));
+    acts.appendChild(delBtn);
+    infoEl.appendChild(acts);
+  }
+
+  function renderSettings() {
+    document.getElementById('devVersion').textContent = 'Versi ' + (state.version || '');
+    const gh = document.getElementById('githubBtn');
+    if (state.releaseRepo) {
+      gh.disabled = false;
+      gh.textContent = 'GitHub \u2014 github.com/' + state.releaseRepo;
+      gh.onclick = () => window.museMulti.openUrl('https://github.com/' + state.releaseRepo);
+    } else {
+      gh.disabled = true;
+      gh.textContent = 'GitHub \u2014 segera';
+      gh.onclick = null;
+    }
+  }
+
+  function render() {
+    // Never rebuild the list DOM under an in-progress rename (finding I-3):
+    // the rebuild would destroy the rename input.
+    if (renamingId) { renderDeferred = true; return; }
+    document.body.classList.toggle('dark', Boolean(state.darkMode));
+    darkSwitchEl.classList.toggle('on', Boolean(state.darkMode));
+    const onSettings = state.activeId === 'settings';
+    const onHome = !onSettings && (state.activeId === 'home' || !activeAccount());
+    const onSession = !onSettings && !onHome;
+    navHomeEl.classList.toggle('on', onHome);
+    navSessionEl.classList.toggle('on', onSession);
+    navSettingsEl.classList.toggle('on', onSettings);
+    homeEl.classList.toggle('show', onHome);
+    sessionEl.classList.toggle('show', onSession);
+    infoEl.classList.toggle('show', onSession);
+    settingsEl.classList.toggle('show', onSettings);
+    renderSidebar();
+    if (onHome) renderHome(); else if (onSession) renderSession(); else renderSettings();
+    drawBadge();
+  }
+
+  window.museMulti.onState((s) => { state = s; render(); });
+  window.museMulti.onRenameRequest((id) => {
+    if (state.activeId === 'home') window.museMulti.switchTo(id);
+    setTimeout(() => startRename(id), 60);
+  });
+
+  navHomeEl.addEventListener('click', () => window.museMulti.switchTo('home'));
+  navSessionEl.addEventListener('click', () => {
+    if (state.activeId !== 'home' && state.activeId !== 'settings') return;
+    const target = state.lastSessionId || (state.accounts[0] && state.accounts[0].id);
+    if (target) window.museMulti.switchTo(target);
+  });
+  navSettingsEl.addEventListener('click', () => window.museMulti.switchTo('settings'));
+  document.querySelectorAll('.socbtn').forEach(b => {
+    b.addEventListener('click', () => window.museMulti.openUrl(b.getAttribute('data-url')));
+  });
+  document.getElementById('refreshTokensBtn').addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Menyegarkan\u2026';
+    try { await window.museMulti.refreshTokens(); } catch (_) {}
+    btn.disabled = false;
+    btn.textContent = label;
+  });
+  document.getElementById('addAcct').addEventListener('click', () => window.museMulti.add());
+  document.getElementById('addHome').addEventListener('click', () => window.museMulti.add());
+
+  async function doLoadAll() {
+    const btns = [document.getElementById('loadAllSide'), document.getElementById('loadAllHome')];
+    btns.forEach(b => { b.disabled = true; });
+    loadAllStatus.textContent = 'Memuat semua akun\u2026';
+    try {
+      const res = await window.museMulti.loadAll();
+      loadAllStatus.textContent = res.loaded > 0
+        ? res.loaded + ' akun dimuat \u00B7 ' + res.total + ' akun siap pakai'
+        : 'Semua akun sudah termuat \u00B7 ' + res.total + ' akun siap pakai';
+    } catch (_) {
+      loadAllStatus.textContent = 'Gagal memuat akun, coba lagi.';
+    }
+    btns.forEach(b => { b.disabled = false; });
+  }
+  document.getElementById('loadAllSide').addEventListener('click', doLoadAll);
+  document.getElementById('loadAllHome').addEventListener('click', doLoadAll);
+
+  darkSwitchEl.addEventListener('click', () => window.museMulti.setDarkMode(!state.darkMode));
+  document.getElementById('updateBtn').addEventListener('click', () => window.museMulti.openUpdate());
+  document.getElementById('updCheckBtn').addEventListener('click', async () => {
+    updStatusEl.textContent = 'Memeriksa\u2026';
+    try {
+      const res = await window.museMulti.checkUpdate();
+      if (res.status === 'available') updStatusEl.textContent = 'Ada versi baru: v' + res.latest + ' \u2014 lihat banner di atas.';
+      else if (res.status === 'current') updStatusEl.textContent = 'Sudah versi terbaru.';
+      else if (res.status === 'disabled') updStatusEl.textContent = 'Pemeriksaan update belum dikonfigurasi.';
+      else updStatusEl.textContent = 'Tidak bisa memeriksa sekarang (offline?).';
+    } catch (_) {
+      updStatusEl.textContent = 'Tidak bisa memeriksa sekarang.';
+    }
+  });
+  render();
+</script>
+</body>
+</html>

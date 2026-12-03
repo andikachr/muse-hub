@@ -1,0 +1,10 @@
+node_modules/
+dist/
+rilis/MuseMulti/
+rilis/MuseMulti-v*/
+*.zip
+*.apk
+android/build-manual/
+android/local.properties
+*.keystore
+rilis/MuseHub-v*/
