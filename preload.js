@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('museMulti', {
   toggleMute: (id) => ipcRenderer.invoke('accounts:toggle-mute', id),
   openExternal: (id) => ipcRenderer.invoke('accounts:open-external', id),
   setDarkMode: (on) => ipcRenderer.invoke('prefs:set-dark', on),
+  setLang: (next) => ipcRenderer.invoke('prefs:set-lang', next),
   setBusy: (on) => ipcRenderer.send('ui:busy', on),
   setBadge: (pngDataUrl) => ipcRenderer.send('badge:set', pngDataUrl),
   refreshTokens: () => ipcRenderer.invoke('tokens:refresh'),

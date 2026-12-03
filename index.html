@@ -136,12 +136,28 @@
   .tokbar i { display:block; height:100%; background:var(--accent); border-radius:3px; }
   .tok .dim { font-size:11.5px; color:var(--mut); margin-top:2px; }
   .tok .stale { font-size:11.5px; color:var(--warn-t); margin-top:2px; }
+  .tok.warn .tokbar i { background:var(--warn); }
+  .tok .val.warn { color:var(--warn-t); font-weight:700; }
+  .acct .st .qwarn { color:var(--warn-t); font-weight:700; }
+
+  /* ---------- Chip token ramping di kepala sesi (v1.5.6) ---------- */
+  .tokchip { display:inline-flex; align-items:center; gap:7px; font-size:12px; color:var(--sub); border:1px solid var(--line); background:var(--panel2); padding:4px 10px; border-radius:14px; white-space:nowrap; }
+  .tokchip .plan { font-weight:700; color:var(--txt); }
+  .tokchip .tokbar { width:46px; }
+  .tokchip.dim { color:var(--mut); }
+  .tokchip.warn { color:var(--warn-t); border-color:var(--warn); font-weight:700; }
+  .tokchip.warn .tokbar i { background:var(--warn); }
 
   /* ---------- Pengaturan ---------- */
   #settingsPage { flex:1; overflow-y:auto; padding:20px 26px 28px; display:none; }
   #settingsPage.show { display:block; }
   #settingsPage h1 { font-size:21px; font-weight:700; }
-  .socrow { display:flex; gap:9px; flex-wrap:wrap; margin-top:10px; }
+  .socrow { display:flex; gap:9px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  #setUpdStatus { font-size:12.5px; color:var(--mut); }
+  #settingsPage .keys { margin-top:8px; }
+  #settingsPage .krow { display:flex; align-items:baseline; gap:12px; padding:4px 0; font-size:13.5px; color:var(--sub); line-height:1.5; }
+  #settingsPage .krow .k { flex:none; min-width:158px; }
+  #settingsPage kbd { background:var(--panel2); border:1px solid var(--line); border-bottom-width:2px; border-radius:6px; padding:1px 7px; font-family:inherit; font-size:12px; color:var(--txt); white-space:nowrap; }
 
   /* ---------- Sesi akun (ala layar Chat Hub) ---------- */
   #sessionPage { flex:1; display:none; flex-direction:column; min-height:0; background:var(--panel); }
@@ -196,21 +212,21 @@
       <b>Muse<br>Hub</b>
     </div>
     <nav class="nav">
-      <a id="navHome"><span>&#9673;</span> Beranda</a>
-      <a id="navSession"><span>&#9638;</span> Sesi akun</a>
-      <a id="navSettings"><span>&#9881;</span> Pengaturan</a>
+      <a id="navHome"><span>&#9673;</span> <span data-i18n="navHome">Beranda</span></a>
+      <a id="navSession"><span>&#9638;</span> <span data-i18n="navSession">Sesi akun</span></a>
+      <a id="navSettings"><span>&#9881;</span> <span data-i18n="navSettings">Pengaturan</span></a>
     </nav>
 
-    <div class="lbl"><span>AKUN CLAUDE</span><button id="addAcct" title="Tambah akun (Ctrl+T)">+</button></div>
+    <div class="lbl"><span data-i18n="accountsLabel">AKUN MUSE</span><button id="addAcct" data-i18n-title="addAccountTitle" title="Tambah akun (Ctrl+T)">+</button></div>
     <div id="acctList"></div>
 
-    <button class="btn small loadall" id="loadAllSide">Muat semua akun</button>
+    <button class="btn small loadall" id="loadAllSide" data-i18n="loadAll">Muat semua akun</button>
 
     <div class="side-foot">
-      <div class="mode"><span>&#9790;</span> Mode gelap
+      <div class="mode"><span>&#9790;</span> <span data-i18n="darkMode">Mode gelap</span>
         <button class="switch" id="darkSwitch" aria-label="Ganti mode gelap/terang"></button>
       </div>
-      <div class="gwstat"><span class="dot ok"></span> v1.5.5 &middot; sesi tersimpan lokal</div>
+      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.5.6</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
     </div>
   </aside>
 
@@ -219,54 +235,94 @@
       <!-- ===== BERANDA Ringkasan ala Hub ===== -->
       <section id="homePage">
         <div class="crumb">
-          <h1>Beranda</h1>
+          <h1 data-i18n="homeTitle">Beranda</h1>
           <div class="sp">
             <span id="loadAllStatus"></span>
-            <button class="btn" id="refreshTokensBtn">Segarkan kuota</button>
-            <button class="btn" id="loadAllHome">Muat semua akun</button>
-            <button class="btn primary" id="addHome">+ Tambah akun</button>
+            <button class="btn" id="refreshTokensBtn" data-i18n="refreshQuota">Segarkan kuota</button>
+            <button class="btn" id="loadAllHome" data-i18n="loadAll">Muat semua akun</button>
+            <button class="btn primary" id="addHome" data-i18n="addAccount">+ Tambah akun</button>
           </div>
         </div>
-        <p class="subnote">Satu aplikasi buat semua akun Muse kamu. Tiap akun login di sesinya sendiri dan tetap tersimpan di PC ini &mdash; pilih akun di sidebar kiri buat membuka sesinya, atau buka dari daftar di bawah. Daftar akun mengurutkan diri mengikuti aktivitas terbaru: akun yang balasannya baru selesai naik ke paling atas.</p>
+        <p class="subnote" data-i18n="homeSubnote">Satu aplikasi buat semua akun Muse kamu. Tiap akun login di sesinya sendiri dan tetap tersimpan di PC ini &mdash; pilih akun di sidebar kiri buat membuka sesinya, atau buka dari daftar di bawah. Daftar akun mengurutkan diri mengikuti aktivitas terbaru: akun yang balasannya baru selesai naik ke paling atas.</p>
 
         <div id="updateBanner">
           <span class="sp" id="updateText"></span>
-          <button class="btn primary" id="updateBtn">Unduh versi baru</button>
+          <button class="btn primary" id="updateBtn" data-i18n="downloadNew">Unduh versi baru</button>
         </div>
 
         <div class="stats" id="tiles"></div>
 
-        <div class="secttl">Pilih Akun</div>
+        <div class="secttl" data-i18n="chooseAccount">Pilih Akun</div>
         <div class="rows" id="rows"></div>
 
         <div class="panel">
-          <h2>Sebelum mulai, baca ini dulu</h2>
-          <p>Muse Hub bukan aplikasi resmi Meta. Login tetap dilakukan di halaman Muse &mdash; aplikasi ini tidak pernah melihat atau menyimpan kata sandimu. Sesi tiap akun tersimpan lokal di PC ini dan terpisah satu sama lain. Memakai banyak akun sekaligus sepenuhnya tanggung jawab pemakai; aplikasi ini tidak mengakali verifikasi atau batas apa pun dari Muse.</p>
+          <h2 data-i18n="disclaimerTitle">Sebelum mulai, baca ini dulu</h2>
+          <p data-i18n="disclaimerBody">Muse Hub bukan aplikasi resmi Meta. Login tetap dilakukan di halaman Muse &mdash; aplikasi ini tidak pernah melihat atau menyimpan kata sandimu. Sesi tiap akun tersimpan lokal di PC ini dan terpisah satu sama lain. Memakai banyak akun sekaligus sepenuhnya tanggung jawab pemakai; aplikasi ini tidak mengakali verifikasi atau batas apa pun dari Muse.</p>
         </div>
 
         <div class="updrow" id="updRow">
-          <button class="btn small" id="updCheckBtn">Periksa update</button>
+          <button class="btn small" id="updCheckBtn" data-i18n="checkUpdate">Periksa update</button>
           <span id="updateStatus"></span>
         </div>
-        <div class="footer">Muse Hub v1.5.5 &middot; &copy; 2026 Pican Dev by GegeVision</div>
+        <div class="footer">Muse Hub v1.5.6 &middot; &copy; 2026 Pican Dev by GegeVision</div>
       </section>
 
       <!-- ===== PENGATURAN ===== -->
       <section id="settingsPage">
-        <h1>Pengaturan</h1>
-        <p class="subnote">Tentang aplikasi ini, akun sosial pengembangnya, dan kode sumbernya.</p>
+        <h1 data-i18n="settingsTitle">Pengaturan</h1>
+        <p class="subnote" data-i18n="settingsSubnote">Pembaruan aplikasi, data &amp; sesi, pintasan keyboard, akun sosial pengembang, dan kode sumber Muse Hub.</p>
+
+        <div class="panel">
+          <h2 data-i18n="updTitle">Pembaruan</h2>
+          <p id="setUpdVer">Versi terpasang: </p>
+          <p data-i18n="updBody">Versi terbaru Muse Hub diterbitkan di halaman rilis GitHub. Tekan tombol di bawah buat memeriksa apakah sudah ada versi yang lebih baru dari yang terpasang. Kalau ada, unduh dan pasang sendiri dari halaman rilisnya &mdash; Muse Hub tidak pernah memasang pembaruan secara otomatis.</p>
+          <div class="socrow">
+            <button class="btn small" id="setUpdBtn" data-i18n="updCheckBtn">Cek pembaruan</button>
+            <span id="setUpdStatus"></span>
+            <button class="btn small primary" id="setUpdOpen" style="display:none" data-i18n="updOpenRelease">Buka halaman rilis</button>
+          </div>
+          <div class="socrow">
+            <button class="btn small" id="setReleasesBtn" data-i18n="updAllReleases">Lihat semua rilis</button>
+          </div>
+        </div>
 
         <div class="panel">
           <h2>Muse Hub</h2>
           <p id="devVersion">Versi </p>
-          <p>Dikembangkan oleh Pican Dev — Gege Vision</p>
-          <p>Muse Hub adalah aplikasi desktop penampung banyak akun Muse. Tiap akun punya sesi login sendiri yang tersimpan lokal di PC ini dan terpisah satu sama lain, jadi kamu bisa berpindah akun tanpa keluar-masuk berulang kali.</p>
-          <p>Aplikasi pribadi, bukan produk resmi Meta.</p>
+          <p data-i18n="devBy">Dikembangkan oleh Pican Dev — Gege Vision</p>
+          <p data-i18n="devAbout">Muse Hub adalah aplikasi desktop penampung banyak akun Muse. Tiap akun punya sesi login sendiri yang tersimpan lokal di PC ini dan terpisah satu sama lain, jadi kamu bisa berpindah akun tanpa keluar-masuk berulang kali.</p>
+          <p data-i18n="devPrivate">Aplikasi pribadi, bukan produk resmi Meta.</p>
         </div>
 
         <div class="panel">
-          <h2>Sosial Media</h2>
-          <p>Akun pribadi pengembang di tiga platform:</p>
+          <h2 data-i18n="langTitle">Bahasa</h2>
+          <p data-i18n="langBody">Bahasa antarmuka aplikasi. Pilihanmu tersimpan dan langsung dipakai — tidak perlu mulai ulang aplikasi.</p>
+          <div class="socrow">
+            <button class="btn small" id="langIdBtn">Bahasa Indonesia</button>
+            <button class="btn small" id="langEnBtn">English</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2 data-i18n="dataTitle">Data &amp; Sesi</h2>
+          <p data-i18n-html="dataBody1">Semua data Muse Hub tersimpan lokal di PC ini, di folder <b>%APPDATA%\muse-multi</b>. Isinya daftar akun, sesi login tiap akun, cache kuota token, dan preferensi tampilan.</p>
+          <p data-i18n="dataBody2">Tiap akun punya sesi sendiri yang terpisah, jadi akun yang satu tidak membaca sesi akun yang lain. Login selalu terjadi di halaman Muse langsung &mdash; Muse Hub tidak pernah melihat, meminta, atau menyimpan kata sandimu.</p>
+        </div>
+
+        <div class="panel">
+          <h2 data-i18n="keysTitle">Pintasan Keyboard</h2>
+          <div class="keys">
+            <div class="krow"><span class="k"><kbd>Ctrl+1</kbd> &ndash; <kbd>Ctrl+9</kbd></span><span data-i18n="keysAccount">Buka akun ke-1 sampai ke-9, mengikuti urutan akun di sidebar.</span></div>
+            <div class="krow"><span class="k"><kbd>Ctrl+Tab</kbd></span><span data-i18n="keysNext">Pindah ke tab berikutnya (Beranda, lalu akun-akun).</span></div>
+            <div class="krow"><span class="k"><kbd>Ctrl+Shift+Tab</kbd></span><span data-i18n="keysPrev">Pindah ke tab sebelumnya.</span></div>
+            <div class="krow"><span class="k"><kbd>Ctrl+T</kbd></span><span data-i18n="keysAdd">Tambah akun baru.</span></div>
+            <div class="krow"><span class="k"><kbd>Enter</kbd> / <kbd>Esc</kbd></span><span data-i18n="keysRename">Saat mengganti nama akun: Enter menyimpan nama baru, Esc membatalkan.</span></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2 data-i18n="socTitle">Sosial Media</h2>
+          <p data-i18n="socBody">Ikuti pengembangnya di media sosial. Kabar versi baru, cerita selama Muse Hub dibuat, dan rencana ke depan biasanya dibagikan lewat akun-akun ini. Ada masukan atau nemu bug? Menyapa lewat sini juga boleh.</p>
           <div class="socrow">
             <button class="btn small socbtn" data-url="https://instagram.com/indikichristiiwin">Instagram</button>
             <button class="btn small socbtn" data-url="https://www.threads.com/@indikichristiiwin">Threads</button>
@@ -275,10 +331,11 @@
         </div>
 
         <div class="panel">
-          <h2>Kode Sumber</h2>
-          <p>Kode sumber Muse Hub disimpan di GitHub:</p>
+          <h2 data-i18n="srcTitle">Kode Sumber</h2>
+          <p data-i18n="srcBody">Kode sumber Muse Hub terbuka dan bisa dibaca siapa saja di GitHub. Versi terbaru buat diunduh dan catatan perubahan tiap rilis juga diterbitkan di sana.</p>
           <div class="socrow">
             <button class="btn small" id="githubBtn" disabled>GitHub — segera</button>
+            <button class="btn small" id="srcReleasesBtn" data-i18n="srcReleases">Rilis &amp; unduhan</button>
           </div>
         </div>
       </section>
@@ -295,6 +352,7 @@
     <aside id="infoPanel"></aside>
   </div>
 
+<script src="lib/i18n-dict.js"></script>
 <script>
   const acctListEl = document.getElementById('acctList');
   const homeEl = document.getElementById('homePage');
@@ -314,9 +372,37 @@
   const settingsEl = document.getElementById('settingsPage');
   const darkSwitchEl = document.getElementById('darkSwitch');
   const loadAllStatus = document.getElementById('loadAllStatus');
-  let state = { accounts: [], activeId: 'home', darkMode: false };
+  let state = { accounts: [], activeId: 'home', darkMode: false, lang: 'id' };
   let rowRefs = new Map();
   let renamingId = null;
+
+  // i18n (v1.5.6): the dictionaries come from lib/i18n-dict.js, loaded
+  // above via <script> — the same file the main process require()s, so
+  // both sides always agree. Only the app's own UI strings translate;
+  // muse.ai content and the server's quota labels never pass through t().
+  const I18N = window.MUSE_I18N || { id: {}, en: {} };
+  function t(key, vars) {
+    const dict = I18N[state.lang] || I18N.id || {};
+    let s = typeof dict[key] === 'string' ? dict[key]
+      : typeof I18N.id[key] === 'string' ? I18N.id[key] : String(key);
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.split('{' + k + '}').join(String(v));
+    return s;
+  }
+  function locale() { return state.lang === 'en' ? 'en-US' : 'id-ID'; }
+  function applyStrings() {
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.getAttribute('data-i18n')); });
+    document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.getAttribute('data-i18n-html')); });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.getAttribute('data-i18n-title')); });
+  }
+  // Display-side mirror of lib/quota-warn's rule (the toast decision
+  // itself lives in the main process): Weekly >= 80% or a quota status
+  // other than SUFFICIENT marks the account wherever its quota shows.
+  function quotaWarns(acct) {
+    const tu = acct && acct.tokenUsage;
+    if (!tu) return false;
+    if (Number.isFinite(tu.weeklyPercent) && tu.weeklyPercent >= 80) return true;
+    return typeof tu.quotaStatus === 'string' && tu.quotaStatus !== '' && tu.quotaStatus !== 'SUFFICIENT';
+  }
   let renderDeferred = false; // a state push arrived mid rename (finding I-3 pattern)
 
   // Two-letter monogram in the Hub mock style ("Mu", "Jo", "Mi").
@@ -328,34 +414,38 @@
   // a login-page URL means "perlu login"; any other loaded URL means the
   // session is in; never loaded means exactly that.
   function statusOf(acct) {
-    if (acct.needsLogin) return { key: 'warn', label: 'Perlu login' };
-    if (acct.url) return { key: 'ok', label: 'Sudah login' };
-    return { key: 'none', label: 'Belum dibuka' };
+    if (acct.needsLogin) return { key: 'warn', label: t('statusNeedLogin') };
+    if (acct.url) return { key: 'ok', label: t('statusLoggedIn') };
+    return { key: 'none', label: t('statusNotOpened') };
   }
-  function lastOpenedLabel(acct) {
-    if (!acct.lastOpenedAt) return 'Belum pernah dibuka';
+  function relOpened(acct) {
+    if (!acct.lastOpenedAt) return null;
     const diff = Date.now() - acct.lastOpenedAt;
     const menit = Math.floor(diff / 60000);
-    if (menit < 1) return 'Terakhir dibuka baru saja';
-    if (menit < 60) return 'Terakhir dibuka ' + menit + ' menit lalu';
+    if (menit < 1) return t('relJustNow');
+    if (menit < 60) return t('relMinutes', { n: menit });
     const jam = Math.floor(menit / 60);
-    if (jam < 24) return 'Terakhir dibuka ' + jam + ' jam lalu';
+    if (jam < 24) return t('relHours', { n: jam });
     const hari = Math.floor(jam / 24);
-    if (hari === 1) return 'Terakhir dibuka kemarin';
-    if (hari < 7) return 'Terakhir dibuka ' + hari + ' hari lalu';
-    const tgl = new Date(acct.lastOpenedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-    return 'Terakhir dibuka ' + tgl;
+    if (hari === 1) return t('relYesterday');
+    if (hari < 7) return t('relDays', { n: hari });
+    return new Date(acct.lastOpenedAt).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  function lastOpenedLabel(acct) {
+    const rel = relOpened(acct);
+    return rel === null ? t('relNever') : t('loPrefix') + rel;
   }
   function replyWhenLabel(ts) {
     if (!ts) return '';
     const d = new Date(ts);
-    const jam = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(':', '.');
+    let jam = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+    if (state.lang !== 'en') jam = jam.replace(':', '.');
     const now = new Date();
     const sameDay = d.toDateString() === now.toDateString();
-    if (sameDay) return 'pukul ' + jam;
+    if (sameDay) return t('rwAt', { time: jam });
     const y = new Date(now); y.setDate(y.getDate() - 1);
-    if (d.toDateString() === y.toDateString()) return 'kemarin pukul ' + jam;
-    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) + ' pukul ' + jam;
+    if (d.toDateString() === y.toDateString()) return t('rwYesterdayAt', { time: jam });
+    return t('rwDateAt', { date: d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }), time: jam });
   }
   function faceEl(acct, cls, small) {
     if (acct.avatarUrl) {
@@ -454,7 +544,7 @@
       const nm = document.createElement('div');
       nm.className = 'nm';
       nm.textContent = acct.name;
-      nm.title = 'Klik dua kali untuk ganti nama';
+      nm.title = t('renameHint');
       nm.addEventListener('dblclick', (ev) => { ev.stopPropagation(); startRename(acct.id); });
       const stEl = document.createElement('div');
       stEl.className = 'st' + (st.key === 'warn' ? ' warn' : '');
@@ -462,8 +552,14 @@
       dot.className = 'dot' + (st.key === 'ok' ? ' ok' : st.key === 'warn' ? ' warn' : '');
       stEl.appendChild(dot);
       const stTx = document.createElement('span');
-      stTx.textContent = st.label + (acct.muted ? ' \u00B7 dibisukan' : '');
+      stTx.textContent = st.label + (acct.muted ? ' \u00B7 ' + t('mutedSuffix') : '');
       stEl.appendChild(stTx);
+      if (quotaWarns(acct)) {
+        const qw = document.createElement('span');
+        qw.className = 'qwarn';
+        qw.textContent = ' \u00B7 ' + Math.round(acct.tokenUsage.weeklyPercent) + '%';
+        stEl.appendChild(qw);
+      }
       mid.appendChild(nm);
       mid.appendChild(stEl);
       row.appendChild(mid);
@@ -471,7 +567,7 @@
         const b = document.createElement('span');
         b.className = 'bdg';
         b.textContent = acct.unread > 99 ? '99+' : String(acct.unread);
-        b.title = acct.unread + ' balasan belum dibaca';
+        b.title = t('unreadTitle', { n: acct.unread });
         row.appendChild(b);
       }
       row.addEventListener('click', () => window.museMulti.switchTo(acct.id));
@@ -489,12 +585,12 @@
   // quota number itself. Stale data is labelled as such, never hidden.
   function tokenBlock(acct, withFetchedAt) {
     const wrap = document.createElement('div');
-    wrap.className = 'tok';
+    wrap.className = 'tok' + (quotaWarns(acct) ? ' warn' : '');
     const tu = acct.tokenUsage;
     if (!tu) {
       const l = document.createElement('div');
       l.className = 'dim';
-      l.textContent = 'Kuota token: belum dimuat';
+      l.textContent = t('tokenNotLoaded');
       wrap.appendChild(l);
       return wrap;
     }
@@ -511,6 +607,7 @@
     bar.appendChild(fill);
     l1.appendChild(bar);
     const val = document.createElement('span');
+    val.className = 'val' + (quotaWarns(acct) ? ' warn' : '');
     val.textContent = tu.weeklyValueLabel || '';
     l1.appendChild(val);
     wrap.appendChild(l1);
@@ -527,13 +624,13 @@
     if (tu.stale) {
       const w = document.createElement('div');
       w.className = 'stale';
-      w.textContent = 'belum bisa disegarkan \u2014 data terakhir ' + replyWhenLabel(tu.fetchedAt);
+      w.textContent = t('tokenStale', { when: replyWhenLabel(tu.fetchedAt) });
       wrap.appendChild(w);
     }
     if (withFetchedAt && tu.fetchedAt) {
       const f = document.createElement('div');
       f.className = 'dim';
-      f.textContent = 'Diambil ' + replyWhenLabel(tu.fetchedAt);
+      f.textContent = t('tokenFetched', { when: replyWhenLabel(tu.fetchedAt) });
       wrap.appendChild(f);
     }
     return wrap;
@@ -543,10 +640,10 @@
     const st = state.stats || { accountCount: state.accounts.length, needsLoginCount: 0, repliesToday: 0, unreadTotal: 0 };
     tilesEl.innerHTML = '';
     const tileData = [
-      [st.accountCount, 'Akun Muse', false],
-      [st.needsLoginCount, 'Perlu login \u2014 perkiraan dari alamat terakhir yang dibuka, bukan cek sesi langsung', false],
-      [st.repliesToday, 'Balasan selesai hari ini', false],
-      [st.unreadTotal, 'Belum dibaca (semua akun)', st.unreadTotal > 0],
+      [st.accountCount, t('tileAccounts'), false],
+      [st.needsLoginCount, t('tileNeedLogin'), false],
+      [st.repliesToday, t('tileRepliesToday'), false],
+      [st.unreadTotal, t('tileUnreadAll'), st.unreadTotal > 0],
     ];
     for (const [num, cap, red] of tileData) {
       const tile = document.createElement('div');
@@ -563,7 +660,7 @@
     }
     if (state.update) {
       bannerEl.classList.add('show');
-      bannerTextEl.textContent = 'Muse Hub v' + state.update.version + ' sudah tersedia (versi kamu v' + (state.version || '?') + '). Unduh dan pasang sendiri \u2014 aplikasi tidak pernah memasang update otomatis.';
+      bannerTextEl.textContent = t('updateBanner', { version: state.update.version, current: state.version || '?' });
     } else {
       bannerEl.classList.remove('show');
     }
@@ -591,21 +688,21 @@
       const chip = document.createElement('span');
       if (acct.unread > 0) {
         chip.className = 'chip bad';
-        chip.textContent = acct.unread + ' belum dibaca';
+        chip.textContent = t('chipUnread', { n: acct.unread });
       } else if (acct.needsLogin) {
         chip.className = 'chip warn';
-        chip.textContent = 'Perlu login';
+        chip.textContent = t('statusNeedLogin');
       } else if (acct.muted) {
         chip.className = 'chip gray';
-        chip.textContent = 'Dibisukan';
+        chip.textContent = t('chipMuted');
       } else {
         chip.className = 'chip gray';
-        chip.textContent = 'Tidak ada yang baru';
+        chip.textContent = t('chipNothingNew');
       }
       end.appendChild(chip);
       const open = document.createElement('button');
       open.className = 'btn small primary';
-      open.textContent = acct.needsLogin ? 'Buka untuk login' : 'Buka';
+      open.textContent = acct.needsLogin ? t('openLoginBtn') : t('openBtn');
       open.addEventListener('click', (ev) => { ev.stopPropagation(); window.museMulti.switchTo(acct.id); });
       end.appendChild(open);
       row.appendChild(end);
@@ -635,31 +732,59 @@
     const stEl = document.createElement('div');
     stEl.className = 'st' + (st.key === 'warn' ? ' warn' : st.key === 'none' ? ' mut' : '');
     stEl.textContent = st.key === 'ok'
-      ? 'Sudah login \u00B7 sesi aktif di PC ini' + (acct.muted ? ' \u00B7 notifikasi dibisukan' : '')
+      ? t('sessLoggedIn') + (acct.muted ? ' \u00B7 ' + t('sessMutedSuffix') : '')
       : st.key === 'warn'
-        ? 'Perlu login \u2014 perkiraan dari alamat terakhir yang dibuka'
-        : 'Belum dibuka \u2014 sesi dimuat saat akun dipilih';
+        ? t('sessNeedLogin')
+        : t('sessNotOpened');
     who.appendChild(nm);
     who.appendChild(stEl);
     cheadEl.appendChild(who);
     const acts = document.createElement('div');
     acts.className = 'acts';
+    // Slim token chip (v1.5.6): plan label + Weekly percent + mini bar,
+    // right-aligned in the session header. Full detail stays in the
+    // info panel card and on Beranda. No data yet = a dim neutral chip,
+    // never an error. Server labels render as-is; only the percent
+    // number is the app's own rendering of the model's number.
+    const tchip = document.createElement('span');
+    const tu = acct.tokenUsage;
+    if (tu) {
+      tchip.className = 'tokchip' + (quotaWarns(acct) ? ' warn' : '');
+      const pl = document.createElement('span');
+      pl.className = 'plan';
+      pl.textContent = tu.planLabel;
+      const bar = document.createElement('span');
+      bar.className = 'tokbar';
+      const fill = document.createElement('i');
+      fill.style.width = (Number.isFinite(tu.weeklyPercent) ? tu.weeklyPercent : 0) + '%';
+      bar.appendChild(fill);
+      const pc = document.createElement('span');
+      pc.textContent = Math.round(Number.isFinite(tu.weeklyPercent) ? tu.weeklyPercent : 0) + '%';
+      tchip.appendChild(pl);
+      tchip.appendChild(bar);
+      tchip.appendChild(pc);
+      if (tu.resetText) tchip.title = tu.resetText;
+    } else {
+      tchip.className = 'tokchip dim';
+      tchip.textContent = t('tokenChipEmpty');
+    }
+    acts.appendChild(tchip);
     const gw = document.createElement('span');
     gw.className = 'gwchip';
     const gd = document.createElement('span');
     gd.className = 'dot ok';
     gw.appendChild(gd);
-    gw.appendChild(document.createTextNode('Sesi lokal \u00B7 persisten'));
+    gw.appendChild(document.createTextNode(t('sessLocalChip')));
     acts.appendChild(gw);
     const muteBtn = document.createElement('button');
     muteBtn.className = 'btn small';
-    muteBtn.textContent = acct.muted ? 'Bunyikan' : 'Bisukan';
-    muteBtn.title = acct.muted ? 'Nyalakan lagi notifikasi akun ini' : 'Bisukan notifikasi akun ini';
+    muteBtn.textContent = acct.muted ? t('unmuteBtn') : t('muteBtn');
+    muteBtn.title = acct.muted ? t('unmuteTitle') : t('muteTitle');
     muteBtn.addEventListener('click', () => window.museMulti.toggleMute(acct.id));
     acts.appendChild(muteBtn);
     const relBtn = document.createElement('button');
     relBtn.className = 'btn small';
-    relBtn.textContent = 'Muat ulang';
+    relBtn.textContent = t('reloadBtn');
     relBtn.addEventListener('click', () => window.museMulti.nav('reload'));
     acts.appendChild(relBtn);
     cheadEl.appendChild(acts);
@@ -682,16 +807,16 @@
       const b = document.createElement('b');
       b.textContent = 'muse.ai';
       urlTx.appendChild(b);
-      urlTx.appendChild(document.createTextNode(' / belum dimuat'));
+      urlTx.appendChild(document.createTextNode(t('webNotLoaded')));
     }
     webstripEl.appendChild(urlTx);
     const navBtns = document.createElement('div');
     navBtns.className = 'navbtns';
     const navDefs = [
-      ['back', '\u2190', 'Kembali'],
-      ['forward', '\u2192', 'Maju'],
-      ['reload', '\u21BB', 'Muat ulang'],
-      ['home', '\u2302', 'Ke Muse'],
+      ['back', '\u2190', t('navBack')],
+      ['forward', '\u2192', t('navForward')],
+      ['reload', '\u21BB', t('navReload')],
+      ['home', '\u2302', t('navGoMuse')],
     ];
     for (const [action, glyph, title] of navDefs) {
       const btn = document.createElement('button');
@@ -713,7 +838,7 @@
     infoEl.appendChild(face);
     const chg = document.createElement('button');
     chg.className = 'chg';
-    chg.textContent = 'Ganti foto';
+    chg.textContent = t('changePhoto');
     chg.addEventListener('click', () => window.museMulti.pickAvatar(acct.id));
     infoEl.appendChild(chg);
     const nm = document.createElement('div');
@@ -722,64 +847,65 @@
     infoEl.appendChild(nm);
     const rl = document.createElement('div');
     rl.className = 'rl';
-    rl.textContent = 'Akun Muse \u00B7 urutan ' + (idx + 1) + ' dari ' + state.accounts.length;
+    rl.textContent = t('accountOrdinal', { i: idx + 1, n: state.accounts.length });
     infoEl.appendChild(rl);
 
     const card1 = document.createElement('div');
     card1.className = 'ccard';
     if (st.key === 'ok') {
-      card1.innerHTML = '<b>Status sesi</b> \u00B7 <span class="ok">Sudah login</span><br>Login tersimpan lokal di PC ini \u2014 tidak perlu masuk ulang. ' +
-        (acct.lastOpenedAt ? lastOpenedLabel(acct).replace('Terakhir', 'Sesi terakhir') + '.' : '');
+      card1.innerHTML = t('sessCardOk') +
+        (acct.lastOpenedAt ? t('sessCardOkLast', { rel: relOpened(acct) }) : '');
     } else if (st.key === 'warn') {
-      card1.innerHTML = '<b>Status sesi</b> \u00B7 <span class="warn">Perlu login</span><br>Alamat terakhir yang dibuka adalah halaman masuk (perkiraan dari alamat, bukan cek sesi langsung). Buka sesi ini untuk login.';
+      card1.innerHTML = t('sessCardWarn');
     } else {
-      card1.innerHTML = '<b>Status sesi</b> \u00B7 Belum dibuka<br>Sesi akun ini belum pernah dimuat di PC ini.';
+      card1.innerHTML = t('sessCardNone');
     }
     infoEl.appendChild(card1);
 
     const card2 = document.createElement('div');
     card2.className = 'ccard';
-    let notif = '<b>Notifikasi</b> \u00B7 <b>' + (acct.unread > 0 ? acct.unread + ' balasan belum dibaca' : 'Tidak ada balasan baru') + '</b><br>';
-    notif += acct.muted
-      ? 'Notifikasi dibisukan untuk akun ini \u2014 balasan yang selesai tidak memunculkan pemberitahuan.'
-      : 'Notifikasi aktif \u2014 akun ini tidak dibisukan.';
-    if (acct.lastReplyAt) notif += ' Balasan terakhir selesai ' + replyWhenLabel(acct.lastReplyAt) + '.';
+    let notif = '<b>' + t('notifTitle') + '</b> \u00B7 <b>' + (acct.unread > 0 ? t('notifUnread', { n: acct.unread }) : t('notifNone')) + '</b><br>';
+    notif += acct.muted ? t('notifMutedBody') : t('notifActiveBody');
+    if (acct.lastReplyAt) notif += t('notifLastReply', { when: replyWhenLabel(acct.lastReplyAt) });
     card2.innerHTML = notif;
     infoEl.appendChild(card2);
 
     const card3 = document.createElement('div');
     card3.className = 'ccard';
     const card3Title = document.createElement('b');
-    card3Title.textContent = 'Kuota token';
+    card3Title.textContent = t('tokenCardTitle');
     card3.appendChild(card3Title);
     card3.appendChild(tokenBlock(acct, true));
     infoEl.appendChild(card3);
 
     const h4 = document.createElement('h4');
-    h4.textContent = 'AKSI AKUN';
+    h4.textContent = t('actionsTitle');
     infoEl.appendChild(h4);
     const acts = document.createElement('div');
     acts.className = 'acts';
     const renameBtn = document.createElement('button');
     renameBtn.className = 'btn small';
-    renameBtn.textContent = 'Ganti nama';
+    renameBtn.textContent = t('renameBtn');
     renameBtn.addEventListener('click', () => startRename(acct.id));
     acts.appendChild(renameBtn);
     const extBtn = document.createElement('button');
     extBtn.className = 'btn small';
-    extBtn.textContent = 'Buka di browser';
+    extBtn.textContent = t('openBrowserBtn');
     extBtn.addEventListener('click', () => window.museMulti.openExternal(acct.id));
     acts.appendChild(extBtn);
     const delBtn = document.createElement('button');
     delBtn.className = 'btn small danger';
-    delBtn.textContent = 'Hapus akun';
+    delBtn.textContent = t('deleteAccountBtn');
     delBtn.addEventListener('click', () => window.museMulti.removeWithConfirm(acct.id));
     acts.appendChild(delBtn);
     infoEl.appendChild(acts);
   }
 
   function renderSettings() {
-    document.getElementById('devVersion').textContent = 'Versi ' + (state.version || '');
+    document.getElementById('devVersion').textContent = t('devVersion', { v: state.version || '' });
+    document.getElementById('setUpdVer').textContent = t('updInstalled', { v: state.version || '' });
+    document.getElementById('langIdBtn').classList.toggle('primary', state.lang !== 'en');
+    document.getElementById('langEnBtn').classList.toggle('primary', state.lang === 'en');
     const gh = document.getElementById('githubBtn');
     if (state.releaseRepo) {
       gh.disabled = false;
@@ -787,8 +913,15 @@
       gh.onclick = () => window.museMulti.openUrl('https://github.com/' + state.releaseRepo);
     } else {
       gh.disabled = true;
-      gh.textContent = 'GitHub \u2014 segera';
+      gh.textContent = t('githubSoon');
       gh.onclick = null;
+    }
+    const releasesUrl = state.releaseRepo ? 'https://github.com/' + state.releaseRepo + '/releases' : null;
+    for (const id of ['setReleasesBtn', 'srcReleasesBtn']) {
+      const b = document.getElementById(id);
+      if (!b) continue;
+      b.disabled = !releasesUrl;
+      b.onclick = releasesUrl ? () => window.museMulti.openUrl(releasesUrl) : null;
     }
   }
 
@@ -796,6 +929,7 @@
     // Never rebuild the list DOM under an in-progress rename (finding I-3):
     // the rebuild would destroy the rename input.
     if (renamingId) { renderDeferred = true; return; }
+    applyStrings();
     document.body.classList.toggle('dark', Boolean(state.darkMode));
     darkSwitchEl.classList.toggle('on', Boolean(state.darkMode));
     const onSettings = state.activeId === 'settings';
@@ -831,27 +965,28 @@
   });
   document.getElementById('refreshTokensBtn').addEventListener('click', async (ev) => {
     const btn = ev.currentTarget;
-    const label = btn.textContent;
     btn.disabled = true;
-    btn.textContent = 'Menyegarkan\u2026';
+    btn.textContent = t('refreshRunning');
     try { await window.museMulti.refreshTokens(); } catch (_) {}
     btn.disabled = false;
-    btn.textContent = label;
+    btn.textContent = t('refreshQuota');
   });
+  document.getElementById('langIdBtn').addEventListener('click', () => window.museMulti.setLang('id'));
+  document.getElementById('langEnBtn').addEventListener('click', () => window.museMulti.setLang('en'));
   document.getElementById('addAcct').addEventListener('click', () => window.museMulti.add());
   document.getElementById('addHome').addEventListener('click', () => window.museMulti.add());
 
   async function doLoadAll() {
     const btns = [document.getElementById('loadAllSide'), document.getElementById('loadAllHome')];
     btns.forEach(b => { b.disabled = true; });
-    loadAllStatus.textContent = 'Memuat semua akun\u2026';
+    loadAllStatus.textContent = t('loadAllRunning');
     try {
       const res = await window.museMulti.loadAll();
       loadAllStatus.textContent = res.loaded > 0
-        ? res.loaded + ' akun dimuat \u00B7 ' + res.total + ' akun siap pakai'
-        : 'Semua akun sudah termuat \u00B7 ' + res.total + ' akun siap pakai';
+        ? t('loadAllDone', { loaded: res.loaded, total: res.total })
+        : t('loadAllAllLoaded', { total: res.total });
     } catch (_) {
-      loadAllStatus.textContent = 'Gagal memuat akun, coba lagi.';
+      loadAllStatus.textContent = t('loadAllFailed');
     }
     btns.forEach(b => { b.disabled = false; });
   }
@@ -861,17 +996,43 @@
   darkSwitchEl.addEventListener('click', () => window.museMulti.setDarkMode(!state.darkMode));
   document.getElementById('updateBtn').addEventListener('click', () => window.museMulti.openUpdate());
   document.getElementById('updCheckBtn').addEventListener('click', async () => {
-    updStatusEl.textContent = 'Memeriksa\u2026';
+    updStatusEl.textContent = t('homeUpdChecking');
     try {
       const res = await window.museMulti.checkUpdate();
-      if (res.status === 'available') updStatusEl.textContent = 'Ada versi baru: v' + res.latest + ' \u2014 lihat banner di atas.';
-      else if (res.status === 'current') updStatusEl.textContent = 'Sudah versi terbaru.';
-      else if (res.status === 'disabled') updStatusEl.textContent = 'Pemeriksaan update belum dikonfigurasi.';
-      else updStatusEl.textContent = 'Tidak bisa memeriksa sekarang (offline?).';
+      if (res.status === 'available') updStatusEl.textContent = t('homeUpdAvailable', { v: res.latest });
+      else if (res.status === 'current') updStatusEl.textContent = t('homeUpdCurrent');
+      else if (res.status === 'disabled') updStatusEl.textContent = t('updDisabled');
+      else updStatusEl.textContent = t('homeUpdError');
     } catch (_) {
-      updStatusEl.textContent = 'Tidak bisa memeriksa sekarang.';
+      updStatusEl.textContent = t('homeUpdErrorShort');
     }
   });
+
+  const setUpdBtn = document.getElementById('setUpdBtn');
+  const setUpdStatus = document.getElementById('setUpdStatus');
+  const setUpdOpen = document.getElementById('setUpdOpen');
+  setUpdBtn.addEventListener('click', async () => {
+    setUpdBtn.disabled = true;
+    setUpdOpen.style.display = 'none';
+    setUpdStatus.textContent = t('updChecking');
+    try {
+      const res = await window.museMulti.checkUpdate();
+      if (res.status === 'available') {
+        setUpdStatus.textContent = t('updAvailable', { v: res.latest });
+        setUpdOpen.style.display = '';
+      } else if (res.status === 'current') {
+        setUpdStatus.textContent = t('updCurrent', { v: res.latest || state.version || '' });
+      } else if (res.status === 'disabled') {
+        setUpdStatus.textContent = t('updDisabled');
+      } else {
+        setUpdStatus.textContent = t('updError');
+      }
+    } catch (_) {
+      setUpdStatus.textContent = t('updErrorShort');
+    }
+    setUpdBtn.disabled = false;
+  });
+  setUpdOpen.addEventListener('click', () => window.museMulti.openUpdate());
   render();
 </script>
 </body>

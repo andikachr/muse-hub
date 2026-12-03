@@ -13,6 +13,8 @@ const activityOrder = require('./lib/activity-order');
 const themeSource = require('./lib/theme-source');
 const pixelAvatar = require('./lib/pixel-avatar');
 const tokenUsageLib = require('./lib/token-usage');
+const quotaWarn = require('./lib/quota-warn');
+const i18n = require('./lib/i18n');
 
 const APP_VERSION = require('./package.json').version;
 
@@ -72,6 +74,7 @@ let accounts = [];
 let activeId = 'home';
 let lastSessionId = null; // most recently opened account (for the "Sesi akun" nav)
 let darkMode = false;
+let lang = 'id'; // interface language (ui-prefs.json); 'id' is the default
 // Interaction holds for the activity re-sort (Ruling R12). Two SEPARATE
 // boolean holds, one per source, so one source's stray release can never
 // clear the other's hold (review finding I-B): the shell's rename hold
@@ -138,6 +141,7 @@ function loadTokenCache() {
               fetchedAt: Number.isFinite(e.fetchedAt) ? e.fetchedAt : 0,
               stale: e.stale === true,
               model: e.model,
+              warnedResetKey: typeof e.warnedResetKey === 'string' ? e.warnedResetKey : null,
             };
           }
         }
@@ -223,6 +227,36 @@ async function rediscoverTokenModel(ses) {
   } catch (_) { /* fall through: caller marks the old entry stale */ }
   return null;
 }
+// Quota-low warning (v1.5.6): after a successful refresh, toast ONCE
+// per reset cycle when an account's Weekly usage runs low (lib/quota-
+// warn decides; the cycle key it toasted for is persisted in the token
+// cache, so refreshes never re-toast within the same cycle). Muted
+// accounts stay silent, exactly like reply-finished toasts — and an
+// untoasted warning is not marked, so unmuting can still surface it.
+function maybeWarnQuota(id, model) {
+  const acct = accounts.find(a => a.id === id);
+  if (!acct || acct.muted) return;
+  const entry = tokenCache.accounts[id];
+  if (!quotaWarn.shouldToast(entry, model)) return;
+  if (!Notification.isSupported()) return;
+  const ev = quotaWarn.evaluateQuota(model);
+  const reset = typeof model.resetText === 'string' ? model.resetText : '';
+  const body = ev.reason === 'percent'
+    ? i18n.translate(lang, 'quotaWarnPercent', { percent: Math.round(model.weeklyPercent), reset }).trim()
+    : i18n.translate(lang, 'quotaWarnStatus', { reset }).trim();
+  const notif = new Notification({ title: acct.name, body, silent: false });
+  notif.on('click', () => {
+    if (win && !win.isDestroyed()) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    }
+    switchTo(id);
+  });
+  notif.show();
+  entry.warnedResetKey = quotaWarn.resetKeyOf(model);
+  saveTokenCache();
+}
 async function refreshAccountToken(id) {
   if (tokenInflight.has(id)) return;
   tokenInflight.add(id);
@@ -231,13 +265,20 @@ async function refreshAccountToken(id) {
     let model = await tryTokenPost(ses, tokenCache.actionHash);
     if (!model) model = await rediscoverTokenModel(ses);
     if (model) {
-      tokenCache.accounts[id] = { fetchedAt: model.fetchedAt, stale: false, model };
+      const prev = tokenCache.accounts[id];
+      tokenCache.accounts[id] = {
+        fetchedAt: model.fetchedAt,
+        stale: false,
+        model,
+        warnedResetKey: prev && typeof prev.warnedResetKey === 'string' ? prev.warnedResetKey : null,
+      };
     } else if (tokenCache.accounts[id]) {
       // Keep showing the last known numbers, honestly marked stale.
       tokenCache.accounts[id].stale = true;
     }
     saveTokenCache();
     sendState();
+    if (model) maybeWarnQuota(id, model);
   } catch (_) {
     // Background refresh: never throw, never crash, never block the UI.
   } finally {
@@ -275,14 +316,17 @@ function prefsPath() {
 function loadPrefs() {
   try {
     const parsed = JSON.parse(fs.readFileSync(prefsPath(), 'utf8'));
-    if (parsed && typeof parsed === 'object') darkMode = parsed.darkMode === true;
-  } catch (_) { /* no prefs yet: light theme is the default */ }
+    if (parsed && typeof parsed === 'object') {
+      darkMode = parsed.darkMode === true;
+      lang = i18n.normalizeLang(parsed.lang);
+    }
+  } catch (_) { /* no prefs yet: light theme + Bahasa Indonesia are the defaults */ }
   // Applied at startup, before the window and any view exist, so the first
   // page a view loads already sees the right color scheme.
   applyThemeSource();
 }
 function savePrefs() {
-  try { fs.writeFileSync(prefsPath(), JSON.stringify({ darkMode }, null, 2)); } catch (_) {}
+  try { fs.writeFileSync(prefsPath(), JSON.stringify({ darkMode, lang }, null, 2)); } catch (_) {}
 }
 // The dark-mode toggle drives nativeTheme.themeSource, which is what
 // Chromium reports to web content for `prefers-color-scheme`. Accounts on
@@ -299,6 +343,12 @@ function setDarkMode(on) {
   applyThemeSource();
   if (win && !win.isDestroyed()) win.setBackgroundColor(themeSource.windowBackgroundFor(darkMode));
   sendState();
+}
+function setLang(next) {
+  lang = i18n.normalizeLang(next);
+  savePrefs();
+  sendState(); // the shell re-renders every string from the shared dictionary
+  return lang;
 }
 
 function storePath() {
@@ -369,6 +419,7 @@ function publicState() {
     activeId,
     lastSessionId,
     darkMode,
+    lang,
     stats: {
       accountCount: accounts.length,
       needsLoginCount: accounts.filter(a => needsLogin(lastUrls.get(a.id))).length,
@@ -480,7 +531,7 @@ function handleReplyFinished(id, snippet) {
   if (!viewing && !acct.muted && Notification.isSupported()) {
     const notif = new Notification({
       title: acct.name,
-      body: snippet || 'Balasan selesai.',
+      body: snippet || i18n.translate(lang, 'replyDoneDefault'),
       silent: false,
     });
     notif.on('click', () => {
@@ -566,6 +617,7 @@ function switchTo(id) {
   saveAccounts();
   layout();
   sendState();
+  refreshAccountToken(id); // opening a session re-pulls its quota (deduped in flight)
 }
 function reorderAccounts(ids) {
   if (!Array.isArray(ids)) return false;
@@ -656,21 +708,21 @@ function clearAvatar(id) {
 }
 async function pickAvatar(id) {
   const res = await dialog.showOpenDialog(win, {
-    title: 'Pilih foto avatar',
+    title: i18n.translate(lang, 'dlgPickAvatar'),
     properties: ['openFile'],
-    filters: [{ name: 'Gambar', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }],
+    filters: [{ name: i18n.translate(lang, 'dlgImages'), extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }],
   });
   if (!res.canceled && res.filePaths && res.filePaths[0]) setAvatarFromFile(id, res.filePaths[0]);
 }
 async function confirmRemove(acct) {
   const res = await dialog.showMessageBox(win, {
     type: 'warning',
-    buttons: ['Batal', 'Hapus akun'],
+    buttons: [i18n.translate(lang, 'dlgCancel'), i18n.translate(lang, 'deleteAccountBtn')],
     defaultId: 0,
     cancelId: 0,
-    title: 'Hapus akun',
-    message: 'Hapus "' + acct.name + '"?',
-    detail: 'Tab ini akan logout dan seluruh sesi loginnya di PC ini akan dihapus. Ini tidak bisa dibatalkan.',
+    title: i18n.translate(lang, 'deleteAccountBtn'),
+    message: i18n.translate(lang, 'dlgDeleteMsg', { name: acct.name }),
+    detail: i18n.translate(lang, 'dlgDeleteDetail'),
   });
   return res.response === 1;
 }
@@ -707,14 +759,14 @@ function showContextMenu(id) {
   const acct = accounts.find(a => a.id === id);
   if (!acct) return;
   const template = [
-    { label: 'Ganti nama', click: () => { switchTo(id); win.webContents.send('accounts:rename-request', id); } },
-    { label: 'Ganti foto avatar…', click: () => pickAvatar(id) },
+    { label: i18n.translate(lang, 'renameBtn'), click: () => { switchTo(id); win.webContents.send('accounts:rename-request', id); } },
+    { label: i18n.translate(lang, 'menuPickAvatar'), click: () => pickAvatar(id) },
   ];
-  if (acct.avatar) template.push({ label: 'Hapus foto avatar', click: () => clearAvatar(id) });
+  if (acct.avatar) template.push({ label: i18n.translate(lang, 'menuClearAvatar'), click: () => clearAvatar(id) });
   template.push({
-    label: 'Warna akun',
+    label: i18n.translate(lang, 'menuColor'),
     submenu: PALETTE.map(p => ({
-      label: p.label,
+      label: i18n.translate(lang, 'color_' + p.key),
       type: 'radio',
       checked: colorOf(acct).key === p.key,
       click: () => setColor(id, p.key),
@@ -722,16 +774,16 @@ function showContextMenu(id) {
   });
   template.push({ type: 'separator' });
   template.push({
-    label: acct.muted ? 'Bunyikan notifikasi' : 'Bisukan notifikasi',
+    label: acct.muted ? i18n.translate(lang, 'menuUnmuteNotif') : i18n.translate(lang, 'menuMuteNotif'),
     click: () => { acct.muted = !acct.muted; saveAccounts(); sendState(); },
   });
   template.push({
-    label: 'Muat ulang tab ini',
+    label: i18n.translate(lang, 'menuReloadTab'),
     click: () => { const v = views.get(id); if (v) v.webContents.reload(); },
   });
   template.push({ type: 'separator' });
   template.push({
-    label: 'Hapus akun',
+    label: i18n.translate(lang, 'deleteAccountBtn'),
     click: async () => { if (await confirmRemove(acct)) removeAccount(id); },
   });
   const menu = Menu.buildFromTemplate(template);
@@ -940,6 +992,10 @@ function maybeScreenshot() {
         const okReply = !!(entry && entry.repliesToday >= 1 && entry.unread >= 1);
         try { fs.writeFileSync(out + '.reply.json', JSON.stringify({ ok: okReply, entry, elapsedMs: Date.now() - t0 }, null, 2)); } catch (_) {}
       }
+      if (process.env.MUSE_MULTI_TEST_LANG) {
+        setLang(process.env.MUSE_MULTI_TEST_LANG);
+        await new Promise(r => setTimeout(r, 400));
+      }
       if (process.env.MUSE_MULTI_TEST_SETTINGS) {
         switchTo('settings');
         await new Promise(r => setTimeout(r, 900));
@@ -996,6 +1052,7 @@ app.whenReady().then(() => {
   ipcMain.on('accounts:context-menu', (_e, id) => showContextMenu(id));
   ipcMain.on('ui:busy', (_e, on) => setUiBusy(on === true));
   ipcMain.handle('prefs:set-dark', (_e, on) => setDarkMode(on === true));
+  ipcMain.handle('prefs:set-lang', (_e, next) => setLang(next));
   ipcMain.handle('accounts:pick-avatar', (_e, id) => pickAvatar(id));
   ipcMain.handle('accounts:toggle-mute', (_e, id) => {
     const acct = accounts.find(a => a.id === id);
@@ -1023,7 +1080,7 @@ app.whenReady().then(() => {
       const img = nativeImage.createFromDataURL(String(pngDataUrl));
       if (!img.isEmpty()) {
         const total = statsTotals().unreadTotal;
-        win.setOverlayIcon(img, total > 99 ? '99+ balasan belum dibaca' : total + ' balasan belum dibaca');
+        win.setOverlayIcon(img, i18n.translate(lang, 'unreadTitle', { n: total > 99 ? '99+' : total }));
       }
     } catch (_) { /* overlay is cosmetic; never let it break the app */ }
   });

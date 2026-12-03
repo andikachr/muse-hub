@@ -279,6 +279,25 @@ test('updater: checkForUpdate stays silent on network error', async () => {
   assert.equal(res.status, 'error');
 });
 
+test('updater: checkForUpdate reports current when the latest release is not newer', async () => {
+  const fetchFn = async () => ({
+    ok: true,
+    json: async () => ({ tag_name: 'v1.5.6', html_url: 'https://github.com/x/y/releases/tag/v1.5.6', assets: [] }),
+  });
+  const same = await updater.checkForUpdate({ repo: 'x/y', currentVersion: '1.5.6', fetchFn });
+  assert.equal(same.status, 'current');
+  assert.equal(same.latest, '1.5.6');
+  const older = await updater.checkForUpdate({ repo: 'x/y', currentVersion: '1.6.0', fetchFn });
+  assert.equal(older.status, 'current');
+});
+
+test('updater: checkForUpdate reports error on a non-OK response and on a tag-less payload', async () => {
+  const notOk = await updater.checkForUpdate({ repo: 'x/y', currentVersion: '1.5.0', fetchFn: async () => ({ ok: false, status: 503, json: async () => ({}) }) });
+  assert.equal(notOk.status, 'error');
+  const noTag = await updater.checkForUpdate({ repo: 'x/y', currentVersion: '1.5.0', fetchFn: async () => ({ ok: true, json: async () => ({}) }) });
+  assert.equal(noTag.status, 'error');
+});
+
 // ---------- badge ----------
 
 test('badge: label is null at zero, plain number, 99+ above 99', () => {
@@ -393,7 +412,7 @@ test('shell footer version matches package.json version', () => {
   const pkg = require('../package.json');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('Muse Hub v' + pkg.version + ' '), 'footer Beranda menyebut versi paket');
-  assert.ok(html.includes('v' + pkg.version + ' &middot; sesi tersimpan lokal'), 'status sidebar menyebut versi paket');
+  assert.ok(html.includes('id="sideVer">v' + pkg.version + '<'), 'status sidebar menyebut versi paket');
 });
 
 // ---------- reply-monitor (main-process polling) ----------
@@ -635,11 +654,11 @@ test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.5', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.6', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.5.5');
+  assert.equal(pkg.version, '1.5.6');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -647,7 +666,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.5.5 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.5.6 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -667,4 +686,123 @@ test('settings: shell has the Pengaturan nav, page and the three social URLs', (
   assert.ok(html.includes('https://instagram.com/indikichristiiwin'));
   assert.ok(html.includes('https://www.threads.com/@indikichristiiwin'));
   assert.ok(html.includes('https://www.tiktok.com/@indikichristiiwin'));
+});
+
+// ---------- v1.5.6 polish: brand sweep + richer Pengaturan ----------
+
+test('brand sweep: no stray Claude label remains in the app source', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.join(__dirname, '..');
+  const files = ['index.html', 'main.js', 'preload.js'];
+  for (const f of fs.readdirSync(path.join(root, 'lib'))) {
+    if (f.endsWith('.js')) files.push(path.join('lib', f));
+  }
+  for (const rel of files) {
+    const src = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.ok(!src.includes('Claude'), rel + ' tidak boleh memuat sisa merek "Claude"');
+    assert.ok(!src.includes('CLAUDE'), rel + ' tidak boleh memuat sisa merek "CLAUDE"');
+  }
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(html.includes('AKUN MUSE'), 'label kepala daftar akun = AKUN MUSE');
+});
+
+test('settings: Pengaturan carries Pembaruan, Data & Sesi and Pintasan Keyboard sections', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('<h2 data-i18n="updTitle">Pembaruan</h2>'));
+  assert.ok(html.includes('id="setUpdBtn"'), 'tombol Cek pembaruan di Pengaturan');
+  assert.ok(html.includes('Cek pembaruan'));
+  assert.ok(html.includes('id="setUpdStatus"'), 'status hasil cek di Pengaturan');
+  assert.ok(html.includes('id="setUpdOpen"'), 'tombol buka halaman rilis saat ada versi baru');
+  assert.ok(html.includes('<h2 data-i18n="dataTitle">Data &amp; Sesi</h2>'));
+  assert.ok(html.includes('%APPDATA%\\muse-multi'), 'lokasi data disebut apa adanya');
+  assert.ok(html.includes('<h2 data-i18n="keysTitle">Pintasan Keyboard</h2>'));
+  // Pintasan nyata dari handleKeys di main.js — jangan mengarang.
+  assert.ok(html.includes('Ctrl+Tab'));
+  assert.ok(html.includes('Ctrl+Shift+Tab'));
+  assert.ok(html.includes('Ctrl+T'));
+  assert.ok(html.includes('Ctrl+1'));
+});
+
+// ---------- quota-warn (v1.5.6: chip token sesi + peringatan kuota) ----------
+
+const quotaWarn = require('../lib/quota-warn');
+
+test('quota-warn: evaluateQuota fires at >=80% or a non-SUFFICIENT status only', () => {
+  assert.deepEqual(quotaWarn.evaluateQuota(null), { warn: false, reason: null });
+  assert.deepEqual(quotaWarn.evaluateQuota({ weeklyPercent: 79, quotaStatus: 'SUFFICIENT' }), { warn: false, reason: null });
+  assert.deepEqual(quotaWarn.evaluateQuota({ weeklyPercent: 80, quotaStatus: 'SUFFICIENT' }), { warn: true, reason: 'percent' });
+  assert.deepEqual(quotaWarn.evaluateQuota({ weeklyPercent: 100, quotaStatus: 'SUFFICIENT' }), { warn: true, reason: 'percent' });
+  assert.deepEqual(quotaWarn.evaluateQuota({ weeklyPercent: 10, quotaStatus: 'INSUFFICIENT' }), { warn: true, reason: 'status' });
+  assert.deepEqual(quotaWarn.evaluateQuota({ weeklyPercent: 10, quotaStatus: null }), { warn: false, reason: null });
+  assert.deepEqual(quotaWarn.evaluateQuota({ weeklyPercent: 10, quotaStatus: '' }), { warn: false, reason: null });
+});
+
+test('quota-warn: toast is anti-spammed per reset cycle', () => {
+  const model = { weeklyPercent: 90, quotaStatus: 'SUFFICIENT', resetText: 'Weekly limit resets on 9 Dec' };
+  assert.equal(quotaWarn.resetKeyOf(model), 'Weekly limit resets on 9 Dec');
+  assert.equal(quotaWarn.resetKeyOf({}), '');
+  assert.equal(quotaWarn.resetKeyOf(null), '');
+  assert.equal(quotaWarn.shouldToast(null, model), true);
+  assert.equal(quotaWarn.shouldToast({}, model), true);
+  assert.equal(quotaWarn.shouldToast({ warnedResetKey: 'Weekly limit resets on 9 Dec' }, model), false);
+  assert.equal(quotaWarn.shouldToast({ warnedResetKey: 'Weekly limit resets on 2 Dec' }, model), true);
+  assert.equal(quotaWarn.shouldToast(null, { weeklyPercent: 10, quotaStatus: 'SUFFICIENT', resetText: 'x' }), false);
+});
+
+// ---------- i18n (v1.5.6: Bahasa Indonesia / English) ----------
+
+const i18n = require('../lib/i18n');
+
+test('i18n: the ID and EN dictionaries carry exactly the same keys', () => {
+  const idKeys = Object.keys(i18n.DICTS.id).sort();
+  const enKeys = Object.keys(i18n.DICTS.en).sort();
+  assert.deepEqual(enKeys, idKeys);
+  for (const k of idKeys) {
+    assert.equal(typeof i18n.DICTS.id[k], 'string', 'ID ' + k);
+    assert.ok(i18n.DICTS.id[k].length > 0, 'ID ' + k + ' tidak kosong');
+    assert.equal(typeof i18n.DICTS.en[k], 'string', 'EN ' + k);
+    assert.ok(i18n.DICTS.en[k].length > 0, 'EN ' + k + ' tidak kosong');
+  }
+});
+
+test('i18n: normalizeLang keeps known languages and falls back to id', () => {
+  assert.equal(i18n.normalizeLang('en'), 'en');
+  assert.equal(i18n.normalizeLang('id'), 'id');
+  assert.equal(i18n.normalizeLang('fr'), 'id');
+  assert.equal(i18n.normalizeLang(''), 'id');
+  assert.equal(i18n.normalizeLang(null), 'id');
+  assert.equal(i18n.normalizeLang(undefined), 'id');
+});
+
+test('i18n: translate interpolates vars and falls back safely', () => {
+  assert.equal(i18n.translate('id', 'updCurrent', { v: '1.5.6' }), 'Sudah versi terbaru (v1.5.6).');
+  assert.equal(i18n.translate('en', 'updCurrent', { v: '1.5.6' }), 'You are on the latest version (v1.5.6).');
+  assert.equal(i18n.translate('en', 'chipUnread', { n: 3 }), '3 unread');
+  assert.equal(i18n.translate('xx', 'navHome'), 'Beranda');
+  assert.equal(i18n.translate('en', 'kunciTidakAda'), 'kunciTidakAda');
+});
+
+test('i18n: language choice is persisted in ui-prefs and exposed to the shell', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(main.includes('normalizeLang(parsed.lang)'), 'loadPrefs memuat bahasa tersimpan');
+  assert.ok(main.includes('lang,'), 'savePrefs menyimpan bahasa bersama darkMode');
+  assert.ok(main.includes("'prefs:set-lang'"), 'IPC ganti bahasa terdaftar');
+  assert.ok(main.includes('lang,'), 'publicState membawa lang');
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
+  assert.ok(preload.includes('setLang'), 'preload menjembatani setLang');
+});
+
+test('i18n + chip: shell loads the shared dictionary and renders the session token chip', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('lib/i18n-dict.js'), 'shell memuat kamus bersama');
+  assert.ok(html.includes('data-i18n'), 'string statis shell memakai data-i18n');
+  assert.ok(html.includes('id="langIdBtn"') && html.includes('id="langEnBtn"'), 'pilihan bahasa ada di Pengaturan');
+  assert.ok(html.includes('tokchip'), 'chip token ramping ada untuk kepala sesi');
 });
