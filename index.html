@@ -154,6 +154,16 @@
   #settingsPage h1 { font-size:21px; font-weight:700; }
   .socrow { display:flex; gap:9px; flex-wrap:wrap; margin-top:10px; align-items:center; }
   #setUpdStatus { font-size:12.5px; color:var(--mut); }
+  /* ---------- Catatan Pembaruan (v1.5.7) ---------- */
+  #changelogList { margin-top:6px; }
+  .logentry { padding:12px 0 4px; border-bottom:1px solid var(--panel2); }
+  .logentry:last-child { border-bottom:none; }
+  .loghead { display:flex; align-items:center; gap:9px; }
+  .logver { font-size:14.5px; font-weight:700; color:var(--txt); }
+  .logdate { font-size:12.5px; color:var(--sub); }
+  .logbadge { font-size:11px; font-weight:700; color:var(--accent); background:var(--panel2); box-shadow:inset 0 0 0 1px var(--accent); padding:2px 8px; border-radius:10px; }
+  .loglist { margin:7px 0 8px; padding-left:18px; }
+  .loglist li { font-size:13.5px; color:var(--sub); line-height:1.6; margin:3px 0; }
   #settingsPage .keys { margin-top:8px; }
   #settingsPage .krow { display:flex; align-items:baseline; gap:12px; padding:4px 0; font-size:13.5px; color:var(--sub); line-height:1.5; }
   #settingsPage .krow .k { flex:none; min-width:158px; }
@@ -226,7 +236,7 @@
       <div class="mode"><span>&#9790;</span> <span data-i18n="darkMode">Mode gelap</span>
         <button class="switch" id="darkSwitch" aria-label="Ganti mode gelap/terang"></button>
       </div>
-      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.5.6</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
+      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.5.7</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
     </div>
   </aside>
 
@@ -264,13 +274,13 @@
           <button class="btn small" id="updCheckBtn" data-i18n="checkUpdate">Periksa update</button>
           <span id="updateStatus"></span>
         </div>
-        <div class="footer">Muse Hub v1.5.6 &middot; &copy; 2026 Pican Dev by GegeVision</div>
+        <div class="footer">Muse Hub v1.5.7 &middot; &copy; 2026 Pican Dev by GegeVision</div>
       </section>
 
       <!-- ===== PENGATURAN ===== -->
       <section id="settingsPage">
         <h1 data-i18n="settingsTitle">Pengaturan</h1>
-        <p class="subnote" data-i18n="settingsSubnote">Pembaruan aplikasi, data &amp; sesi, pintasan keyboard, akun sosial pengembang, dan kode sumber Muse Hub.</p>
+        <p class="subnote" data-i18n="settingsSubnote">Pembaruan aplikasi, catatan pembaruan, data &amp; sesi, pintasan keyboard, akun sosial pengembang, dan kode sumber Muse Hub.</p>
 
         <div class="panel">
           <h2 data-i18n="updTitle">Pembaruan</h2>
@@ -283,7 +293,14 @@
           </div>
           <div class="socrow">
             <button class="btn small" id="setReleasesBtn" data-i18n="updAllReleases">Lihat semua rilis</button>
+            <button class="btn small" id="setLogBtn" data-i18n="updLogLink">Lihat catatan pembaruan</button>
           </div>
+        </div>
+
+        <div class="panel" id="logPanel">
+          <h2 data-i18n="logTitle">Catatan Pembaruan</h2>
+          <p data-i18n="logBody">Riwayat perubahan Muse Hub dari versi ke versi, ditulis apa adanya — termasuk perbaikan yang pernah dicoba, gagal, lalu diganti. Versi yang terpasang di PC ini ditandai &ldquo;Versi kamu&rdquo;.</p>
+          <div id="changelogList"></div>
         </div>
 
         <div class="panel">
@@ -353,6 +370,7 @@
   </div>
 
 <script src="lib/i18n-dict.js"></script>
+<script src="lib/changelog.js"></script>
 <script>
   const acctListEl = document.getElementById('acctList');
   const homeEl = document.getElementById('homePage');
@@ -381,6 +399,7 @@
   // both sides always agree. Only the app's own UI strings translate;
   // muse.ai content and the server's quota labels never pass through t().
   const I18N = window.MUSE_I18N || { id: {}, en: {} };
+  const CHANGELOG = (window.MUSE_CHANGELOG && window.MUSE_CHANGELOG.ENTRIES) || [];
   function t(key, vars) {
     const dict = I18N[state.lang] || I18N.id || {};
     let s = typeof dict[key] === 'string' ? dict[key]
@@ -923,6 +942,50 @@
       b.disabled = !releasesUrl;
       b.onclick = releasesUrl ? () => window.museMulti.openUrl(releasesUrl) : null;
     }
+    renderChangelog();
+  }
+
+  // Catatan Pembaruan (v1.5.7): rendered from the curated data file
+  // lib/changelog.js — bullets follow the selected interface language,
+  // the installed version gets the "Versi kamu / Your version" badge.
+  function renderChangelog() {
+    const wrap = document.getElementById('changelogList');
+    if (!wrap) return;
+    wrap.textContent = '';
+    for (const e of CHANGELOG) {
+      const box = document.createElement('div');
+      box.className = 'logentry';
+      const head = document.createElement('div');
+      head.className = 'loghead';
+      const ver = document.createElement('span');
+      ver.className = 'logver';
+      ver.textContent = 'v' + e.version;
+      head.appendChild(ver);
+      const d = new Date(e.date + 'T00:00:00');
+      if (!isNaN(d)) {
+        const dt = document.createElement('span');
+        dt.className = 'logdate';
+        dt.textContent = d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
+        head.appendChild(dt);
+      }
+      if (state.version && e.version === state.version) {
+        const badge = document.createElement('span');
+        badge.className = 'logbadge';
+        badge.textContent = t('logYourVersion');
+        head.appendChild(badge);
+      }
+      box.appendChild(head);
+      const ul = document.createElement('ul');
+      ul.className = 'loglist';
+      const bullets = Array.isArray(e[state.lang]) ? e[state.lang] : e.id || [];
+      for (const b of bullets) {
+        const li = document.createElement('li');
+        li.textContent = b;
+        ul.appendChild(li);
+      }
+      box.appendChild(ul);
+      wrap.appendChild(box);
+    }
   }
 
   function render() {
@@ -970,6 +1033,10 @@
     try { await window.museMulti.refreshTokens(); } catch (_) {}
     btn.disabled = false;
     btn.textContent = t('refreshQuota');
+  });
+  document.getElementById('setLogBtn').addEventListener('click', () => {
+    const p = document.getElementById('logPanel');
+    if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   document.getElementById('langIdBtn').addEventListener('click', () => window.museMulti.setLang('id'));
   document.getElementById('langEnBtn').addEventListener('click', () => window.museMulti.setLang('en'));

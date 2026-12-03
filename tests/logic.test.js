@@ -654,11 +654,11 @@ test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.6', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.7', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.5.6');
+  assert.equal(pkg.version, '1.5.7');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -666,7 +666,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.5.6 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.5.7 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -696,7 +696,9 @@ test('brand sweep: no stray Claude label remains in the app source', () => {
   const root = path.join(__dirname, '..');
   const files = ['index.html', 'main.js', 'preload.js'];
   for (const f of fs.readdirSync(path.join(root, 'lib'))) {
-    if (f.endsWith('.js')) files.push(path.join('lib', f));
+    // lib/changelog.js is exempt: the curated update log quotes the old
+    // "AKUN CLAUDE" label on purpose, as history — it is not a UI label.
+    if (f.endsWith('.js') && f !== 'changelog.js') files.push(path.join('lib', f));
   }
   for (const rel of files) {
     const src = fs.readFileSync(path.join(root, rel), 'utf8');
@@ -805,4 +807,63 @@ test('i18n + chip: shell loads the shared dictionary and renders the session tok
   assert.ok(html.includes('data-i18n'), 'string statis shell memakai data-i18n');
   assert.ok(html.includes('id="langIdBtn"') && html.includes('id="langEnBtn"'), 'pilihan bahasa ada di Pengaturan');
   assert.ok(html.includes('tokchip'), 'chip token ramping ada untuk kepala sesi');
+});
+
+// ---------- changelog (v1.5.7: Catatan Pembaruan di Pengaturan) ----------
+
+const changelog = require('../lib/changelog');
+
+test('changelog: entries are sorted newest first with unique versions', () => {
+  assert.ok(Array.isArray(changelog.ENTRIES) && changelog.ENTRIES.length >= 8);
+  const versions = changelog.ENTRIES.map(e => e.version);
+  assert.equal(new Set(versions).size, versions.length, 'versi tidak boleh ganda');
+  const cmp = require('../lib/updater').compareVersions;
+  for (let i = 1; i < versions.length; i++) {
+    assert.ok(cmp(versions[i - 1], versions[i]) > 0, versions[i - 1] + ' harus lebih baru dari ' + versions[i]);
+  }
+});
+
+test('changelog: covers every release from 1.5.0 through the current package version', () => {
+  const pkg = require('../package.json');
+  const versions = changelog.ENTRIES.map(e => e.version);
+  for (const v of ['1.5.0', '1.5.1', '1.5.2', '1.5.3', '1.5.4', '1.5.5', '1.5.6', pkg.version]) {
+    assert.ok(versions.includes(v), 'entri v' + v + ' wajib ada');
+  }
+  assert.equal(versions[0], pkg.version, 'entri teratas = versi paket saat ini');
+});
+
+test('changelog: every entry is bilingual with matching bullet counts', () => {
+  for (const e of changelog.ENTRIES) {
+    assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(e.date), 'tanggal ISO untuk v' + e.version);
+    for (const lang of ['id', 'en']) {
+      assert.ok(Array.isArray(e[lang]), 'v' + e.version + ' punya daftar ' + lang);
+      assert.ok(e[lang].length >= 1 && e[lang].length <= 4, 'v' + e.version + ' ' + lang + ': 1-4 butir');
+      for (const b of e[lang]) {
+        assert.equal(typeof b, 'string');
+        assert.ok(b.trim().length >= 20, 'v' + e.version + ' ' + lang + ': butir terlalu pendek: ' + b);
+      }
+    }
+    assert.equal(e.id.length, e.en.length, 'v' + e.version + ': jumlah butir ID = EN');
+  }
+});
+
+test('changelog: history stays honest — v1.5.1 is kept and v1.5.3 carries the fix', () => {
+  const e151 = changelog.ENTRIES.find(e => e.version === '1.5.1');
+  const e153 = changelog.ENTRIES.find(e => e.version === '1.5.3');
+  assert.ok(e151, 'v1.5.1 tidak boleh dihapus dari sejarah');
+  assert.ok(e151.id.some(b => b.includes('1.5.3')), 'v1.5.1 ID menyebut digantikan v1.5.3');
+  assert.ok(e151.en.some(b => b.includes('1.5.3')), 'v1.5.1 EN menyebut digantikan v1.5.3');
+  assert.ok(e153.id.some(b => b.startsWith('Perbaikan:')), 'v1.5.3 ID punya butir Perbaikan:');
+  assert.ok(e153.en.some(b => b.startsWith('Fix:')), 'v1.5.3 EN punya butir Fix:');
+});
+
+test('changelog: shell loads the data file and renders the panel from it', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('lib/changelog.js'), 'shell memuat lib/changelog.js');
+  assert.ok(html.includes('id="logPanel"'), 'panel Catatan Pembaruan ada di Pengaturan');
+  assert.ok(html.includes('id="changelogList"'), 'wadah daftar changelog ada');
+  assert.ok(html.includes('id="setLogBtn"'), 'tautan dari panel Pembaruan ada');
+  assert.ok(html.includes('MUSE_CHANGELOG'), 'renderer membaca data changelog bersama');
 });
