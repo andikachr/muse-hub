@@ -1139,3 +1139,17 @@ test('room: capReplyText leaves short replies untouched and visibly caps long on
   assert.ok(capped.endsWith('\n\u2026'));
   assert.equal(roomChat.capReplyText('', 8000), '');
 });
+
+test('room: replyDelta anchors on the last sent message, immune to feed re-renders', () => {
+  const sent = 'Tes ruang obrolan Muse Hub — balas singkat: siap.';
+  // The same message exists earlier in history (a previous test run);
+  // the feed head re-rendered (relative timestamps changed), so a
+  // prefix diff would break immediately — the anchor must still
+  // isolate exactly the newest reply.
+  const pre = 'obrolan lama\n23:04 | You: | ' + sent + ' | siap';
+  const post = 'obrolan lama (dirender ulang)\n0:02 | You: | ' + sent + ' | siap';
+  assert.equal(roomChat.replyDelta(pre, post, sent), 'siap');
+  // No verbatim anchor (message re-rendered differently) -> the
+  // prefix-diff fallback still applies.
+  assert.equal(roomChat.replyDelta('abc', 'abcdef', 'tak-ada'), 'def');
+});
