@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('museMulti', {
   setBusy: (on) => ipcRenderer.send('ui:busy', on),
   setBadge: (pngDataUrl) => ipcRenderer.send('badge:set', pngDataUrl),
   refreshTokens: () => ipcRenderer.invoke('tokens:refresh'),
+  sendRoom: (text, selected) => ipcRenderer.invoke('room:send', { text, selected }),
   openUrl: (url) => ipcRenderer.invoke('app:open-url', url),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   openUpdate: () => ipcRenderer.invoke('update:open'),

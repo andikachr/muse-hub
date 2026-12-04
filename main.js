@@ -13,6 +13,8 @@ const activityOrder = require('./lib/activity-order');
 const themeSource = require('./lib/theme-source');
 const pixelAvatar = require('./lib/pixel-avatar');
 const tokenUsageLib = require('./lib/token-usage');
+const roomChat = require('./lib/room-chat');
+const roomSend = require('./lib/room-send');
 const quotaWarn = require('./lib/quota-warn');
 const i18n = require('./lib/i18n');
 
@@ -431,6 +433,7 @@ function publicState() {
     update: updateInfo,
     updateEnabled: Boolean(updater.RELEASE_REPO),
     version: APP_VERSION,
+    room: { messages: roomHistory.entries.slice(-200) },
   };
 }
 function refreshBadge() {
@@ -472,6 +475,11 @@ function layout() {
 // keeps advancing instead of freezing mid-reply.
 const REPLY_POLL_MS = 1500;
 function pollReplies() {
+  // Room sends that never see a finish (page closed, reply interrupted)
+  // expire so a much later unrelated finish is never misread as theirs.
+  for (const [pid, p] of roomPending) {
+    if (Date.now() - p.ts > ROOM_PENDING_MAX_MS) roomPending.delete(pid);
+  }
   for (const [id, view] of views) {
     const wc = view.webContents;
     if (!wc || wc.isDestroyed()) continue;
@@ -481,6 +489,11 @@ function pollReplies() {
       if (!snap || typeof snap !== 'object') return;
       const hit = replyMonitor.observe(id, snap);
       if (!hit) return;
+      // Room Chat capture: a finish on an account with a pending room
+      // send IS a room reply — the pending entry only exists because
+      // this app sent that message, so this runs independent of the
+      // anti-forgery guard below (which gates stats and toasts).
+      if (roomPending.has(id)) captureRoomReply(id, truncateSnippet(hit.snippet));
       if (!replyGuard.accept(id, wc.getURL(), HOME_ORIGIN, Date.now())) return;
       handleReplyFinished(id, truncateSnippet(hit.snippet));
     }).catch(() => { /* page mid-navigation: skip this round */ });
@@ -546,6 +559,154 @@ function handleReplyFinished(id, snippet) {
   }
   sendState();
 }
+
+// ---------- Room Chat (v1.6.0) ----------
+// One shared room across all accounts. The Owner posts once in the
+// room; the message is sent through each target account's own muse.ai
+// session (that account's view + its own composer — see
+// lib/room-send.js), sequentially, one account at a time like the token
+// refresh. Each account's reply is captured by the same reply poller
+// that powers the notifications: when the detector reports a finish on
+// an account with a pending room send, the reply text is diffed out of
+// the feed (lib/room-chat.js replyDelta) and appended to the room
+// timeline with the account's name. Finishes with no pending room send
+// are never pulled into the room. History persists in
+// room-history.json in userData and is reloaded at startup.
+let roomHistory = roomChat.emptyHistory();
+const roomPending = new Map(); // account id -> { outId, baseline, text, ts }
+const ROOM_PENDING_MAX_MS = 10 * 60 * 1000;
+let roomSeq = 0;
+function roomEntryId(prefix) {
+  roomSeq += 1;
+  return prefix + '-' + Date.now().toString(36) + '-' + roomSeq;
+}
+function roomHistoryPath() {
+  return path.join(app.getPath('userData'), 'room-history.json');
+}
+function loadRoomHistory() {
+  try {
+    roomHistory = roomChat.parseHistory(fs.readFileSync(roomHistoryPath(), 'utf8'));
+  } catch (_) {
+    roomHistory = roomChat.emptyHistory();
+  }
+}
+function saveRoomHistory() {
+  try { fs.writeFileSync(roomHistoryPath(), JSON.stringify(roomHistory, null, 2)); } catch (_) {}
+}
+function roomSetTargetStatus(entryId, accountId, status, reason) {
+  const entry = roomHistory.entries.find(e => e.id === entryId);
+  if (!entry) return;
+  roomHistory = roomChat.replaceEntry(roomHistory, roomChat.setTargetStatus(entry, accountId, status, reason));
+  saveRoomHistory();
+  sendState();
+}
+async function captureRoomReply(id, snippet) {
+  const pending = roomPending.get(id);
+  if (!pending) return;
+  roomPending.delete(id);
+  const acct = accounts.find(a => a.id === id);
+  if (!acct) return;
+  let replyText = '';
+  const view = views.get(id);
+  if (view && !view.webContents.isDestroyed()) {
+    try {
+      const post = await view.webContents.executeJavaScript(roomSend.buildFeedTextScript());
+      if (typeof post === 'string') replyText = roomChat.replyDelta(pending.baseline, post, pending.text);
+    } catch (_) { /* fall through to the detector snippet */ }
+  }
+  if (!replyText) replyText = snippet || '';
+  roomHistory = roomChat.appendEntry(roomHistory, roomChat.replyEntry({
+    id: roomEntryId('in'),
+    ts: Date.now(),
+    accountId: id,
+    accountName: acct.name,
+    text: replyText,
+    inReplyTo: pending.outId,
+  }));
+  saveRoomHistory();
+  sendState();
+}
+function sleepMs(ms) { return new Promise(r => setTimeout(r, ms)); }
+async function execInView(view, script) {
+  try { return await view.webContents.executeJavaScript(script); } catch (_) { return null; }
+}
+async function waitViewLoaded(view, timeoutMs) {
+  const wc = view.webContents;
+  const t0 = Date.now();
+  while (wc.isLoading() && Date.now() - t0 < timeoutMs) await sleepMs(300);
+}
+// Send the room message into one account's session. Resolves to
+// { status: 'sent' } once the page accepted the message (a reply is
+// then expected and tracked in roomPending), or { status: 'failed',
+// reason } with a stable reason code the shell translates:
+// login | no-composer | busy | not-sent | prev-pending | error.
+async function roomSendToAccount(acct, text, outId) {
+  const id = acct.id;
+  // One outstanding room message per account: a second send waits for
+  // the first reply, so a reply can never be attributed to the wrong
+  // outgoing message.
+  const wait0 = Date.now();
+  while (roomPending.has(id) && Date.now() - wait0 < 90000) await sleepMs(1000);
+  if (roomPending.has(id)) return { status: 'failed', reason: 'prev-pending' };
+  let view = views.get(id);
+  if (!view) {
+    view = createView(acct); // loads in the background; layout() keeps it hidden
+    await waitViewLoaded(view, 20000);
+  }
+  const wc = view.webContents;
+  // Wait for a usable, idle composer: on the app origin, logged in (a
+  // login page has no composer), and not mid-reply (sending into an
+  // in-progress reply would scramble attribution).
+  let probe = null;
+  const deadline = Date.now() + 30000;
+  for (;;) {
+    const url = wc.getURL();
+    if (url && needsLogin(url)) return { status: 'failed', reason: 'login' };
+    probe = await execInView(view, roomSend.buildComposerProbeScript());
+    const snap = await execInView(view, SNAPSHOT_SCRIPT);
+    const idle = !snap || snap.stopPresent !== true;
+    if (probe && probe.hasComposer && idle) break;
+    if (Date.now() > deadline) {
+      return { status: 'failed', reason: probe && probe.hasComposer ? 'busy' : 'no-composer' };
+    }
+    await sleepMs(700);
+  }
+  const baselineRaw = await execInView(view, roomSend.buildFeedTextScript());
+  const baseline = typeof baselineRaw === 'string' ? baselineRaw : '';
+  const res = await execInView(view, roomSend.buildSendScript(text));
+  if (!res || res.ok !== true) {
+    return { status: 'failed', reason: res && res.reason === 'no-composer' ? 'no-composer' : 'not-sent' };
+  }
+  roomPending.set(id, { outId, baseline, text, ts: Date.now() });
+  return { status: 'sent' };
+}
+async function roomSendMessage(text, selected) {
+  const clean = String(text == null ? '' : text).trim();
+  if (!clean) return { ok: false, reason: 'empty' };
+  const targets = roomChat.resolveTargets(clean, accounts, selected);
+  if (!targets.ids.length) return { ok: false, reason: 'no-targets' };
+  const entry = roomChat.outgoingEntry({
+    id: roomEntryId('out'), ts: Date.now(), text: clean, targetIds: targets.ids, accounts,
+  });
+  roomHistory = roomChat.appendEntry(roomHistory, entry);
+  saveRoomHistory();
+  sendState();
+  // Sequential fan-out, one account session at a time — parallel
+  // composer automation across eight live views is exactly the kind of
+  // burst this app avoids everywhere else too.
+  for (const tid of targets.ids) {
+    const acct = accounts.find(a => a.id === tid);
+    let res;
+    try {
+      res = acct ? await roomSendToAccount(acct, clean, entry.id) : { status: 'failed', reason: 'error' };
+    } catch (_) {
+      res = { status: 'failed', reason: 'error' };
+    }
+    roomSetTargetStatus(entry.id, tid, res.status, res.reason || null);
+  }
+  return { ok: true, id: entry.id };
+}
+
 function createView(acct) {
   const view = new WebContentsView({
     webPreferences: {
@@ -590,11 +751,11 @@ function createView(acct) {
   return view;
 }
 function switchTo(id) {
-  if (id === 'settings') {
-    // The settings page lives only in the shell: no account view matches
-    // it, so layout() hides every view. lastSessionId is untouched —
-    // "Sesi akun" still returns to the most recent account afterwards.
-    activeId = 'settings';
+  if (id === 'settings' || id === 'room') {
+    // The settings page and the room live only in the shell: no account
+    // view matches them, so layout() hides every view. lastSessionId is
+    // untouched — "Sesi akun" still returns to the most recent account.
+    activeId = id;
     layout();
     sendState();
     return;
@@ -740,6 +901,7 @@ async function removeAccount(id) {
   delete tokenCache.accounts[id];
   saveTokenCache();
   replyMonitor.forget(id);
+  roomPending.delete(id);
   replyStats.dropAccount(stats, id);
   saveStats();
   lastUrls.delete(id);
@@ -1006,6 +1168,32 @@ function maybeScreenshot() {
         switchTo('settings');
         await new Promise(r => setTimeout(r, 900));
       }
+      if (process.env.MUSE_MULTI_TEST_ROOMPAGE) {
+        switchTo('room');
+        await new Promise(r => setTimeout(r, 900));
+      }
+      if (process.env.MUSE_MULTI_TEST_ROOM && accounts.length) {
+        // Field test: send ONE clearly-a-test broadcast through the
+        // real room path, then wait for the accounts' replies to be
+        // captured back into the room timeline. The generic capture
+        // below then photographs the room page itself.
+        switchTo('room');
+        await new Promise(r => setTimeout(r, 800));
+        const msg = process.env.MUSE_MULTI_TEST_ROOM_TEXT || 'Tes ruang obrolan Muse Hub — balas singkat: siap.';
+        const res = await roomSendMessage(msg, null);
+        const t0 = Date.now();
+        while (roomPending.size && Date.now() - t0 < 180000) {
+          await new Promise(r => setTimeout(r, 2000));
+        }
+        await new Promise(r => setTimeout(r, 1200));
+        try {
+          fs.writeFileSync(out + '.room.json', JSON.stringify({
+            send: res,
+            pendingLeft: [...roomPending.keys()],
+            entries: roomHistory.entries.slice(-16),
+          }, null, 2));
+        } catch (_) {}
+      }
       if (process.env.MUSE_MULTI_TEST_LASTOPEN && accounts.length) {
         switchTo(accounts[0].id); // stamps lastOpenedAt on the first account
         await new Promise(r => setTimeout(r, 600));
@@ -1036,6 +1224,7 @@ app.whenReady().then(() => {
   loadAccounts();
   loadStats();
   loadTokenCache();
+  loadRoomHistory();
   loadPrefs();
 
   ipcMain.handle('accounts:switch', (_e, id) => switchTo(id));
@@ -1094,6 +1283,10 @@ app.whenReady().then(() => {
     await refreshAllTokens({ force: true });
     return { ok: true };
   });
+  ipcMain.handle('room:send', (_e, payload) => roomSendMessage(
+    payload && payload.text,
+    payload && payload.selected
+  ));
   // External links from the settings page: https only, and only the
   // handful of hosts the shell itself names. Anything else is refused.
   ipcMain.handle('app:open-url', (_e, url) => {

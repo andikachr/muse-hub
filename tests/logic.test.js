@@ -654,11 +654,11 @@ test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.11', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.6.0', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.5.11');
+  assert.equal(pkg.version, '1.6.0');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -666,7 +666,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.5.11 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.6.0 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -1010,4 +1010,123 @@ test('icon: in-app surfaces show the cat icon, not the old lightning mark (v1.5.
   );
   assert.ok(html.includes('about-brand'), 'panel Tentang di Pengaturan memakai ikon kucing');
   assert.ok(!html.includes('4.5 13.5H11'), 'path SVG petir lama sudah tidak ada di shell');
+});
+
+// ---------- room chat (v1.6.0) ----------
+
+const roomChat = require('../lib/room-chat');
+const roomSend = require('../lib/room-send');
+
+const ROOM_ACCOUNTS = [
+  { id: 'akun-piu', name: 'Piu' },
+  { id: 'akun-jojo', name: 'Jojo' },
+  { id: 'akun-muse-akun-1', name: 'Muse Akun 1' },
+  { id: 'akun-pi', name: 'Pi' },
+];
+
+test('room: parseMentions finds one @name and ignores unknown mentions', () => {
+  assert.deepEqual(roomChat.parseMentions('halo @Piu, tolong cek', ROOM_ACCOUNTS), ['akun-piu']);
+  assert.deepEqual(roomChat.parseMentions('halo @TidakAda', ROOM_ACCOUNTS), []);
+  assert.deepEqual(roomChat.parseMentions('tidak ada mention di sini', ROOM_ACCOUNTS), []);
+});
+
+test('room: parseMentions is case-insensitive and matches several names', () => {
+  assert.deepEqual(
+    roomChat.parseMentions('@piu dan @JOJO rapat ya', ROOM_ACCOUNTS),
+    ['akun-piu', 'akun-jojo']
+  );
+});
+
+test('room: parseMentions matches a full name with spaces, longest first', () => {
+  assert.deepEqual(roomChat.parseMentions('tolong @Muse Akun 1 cek ini', ROOM_ACCOUNTS), ['akun-muse-akun-1']);
+  // "@Piu" must not match the account named "Pi" (boundary rule), and
+  // "@Pi" alone must match only Pi.
+  assert.deepEqual(roomChat.parseMentions('@Piu', ROOM_ACCOUNTS), ['akun-piu']);
+  assert.deepEqual(roomChat.parseMentions('@Pi, halo', ROOM_ACCOUNTS), ['akun-pi']);
+});
+
+test('room: parseMentions @semua / @all means every account', () => {
+  const all = ROOM_ACCOUNTS.map(a => a.id);
+  assert.deepEqual(roomChat.parseMentions('@semua kumpul', ROOM_ACCOUNTS), all);
+  assert.deepEqual(roomChat.parseMentions('hey @all', ROOM_ACCOUNTS), all);
+});
+
+test('room: resolveTargets — a mention wins over the picker', () => {
+  const r = roomChat.resolveTargets('@Jojo saja', ROOM_ACCOUNTS, ['akun-piu']);
+  assert.deepEqual(r, { ids: ['akun-jojo'], via: 'mention' });
+});
+
+test('room: resolveTargets — picker subset, default all, broadcast fan-out', () => {
+  assert.deepEqual(
+    roomChat.resolveTargets('halo', ROOM_ACCOUNTS, ['akun-jojo', 'akun-piu']),
+    { ids: ['akun-piu', 'akun-jojo'], via: 'picker' } // account order, not click order
+  );
+  const all = roomChat.resolveTargets('halo semua', ROOM_ACCOUNTS, null);
+  assert.deepEqual(all.ids, ROOM_ACCOUNTS.map(a => a.id));
+  assert.equal(all.via, 'all');
+  assert.deepEqual(roomChat.resolveTargets('halo', ROOM_ACCOUNTS, ['akun-gaib']).ids, []);
+});
+
+test('room: outgoing entry starts every target pending; status updates are immutable', () => {
+  const e = roomChat.outgoingEntry({ id: 'm1', ts: 100, text: 'halo', targetIds: ['akun-piu', 'akun-jojo'], accounts: ROOM_ACCOUNTS });
+  assert.equal(e.kind, 'out');
+  assert.deepEqual(e.targets.map(t => t.status), ['pending', 'pending']);
+  assert.equal(e.targets[0].name, 'Piu');
+  const e2 = roomChat.setTargetStatus(e, 'akun-piu', 'failed', 'login');
+  assert.equal(e2.targets[0].status, 'failed');
+  assert.equal(e2.targets[0].reason, 'login');
+  assert.equal(e2.targets[1].status, 'pending');
+  assert.equal(e.targets[0].status, 'pending', 'entri asal tidak berubah');
+});
+
+test('room: reply entry attributes the reply to its account', () => {
+  const r = roomChat.replyEntry({ id: 'm2', ts: 200, accountId: 'akun-jojo', accountName: 'Jojo', text: 'siap.', inReplyTo: 'm1' });
+  assert.equal(r.kind, 'in');
+  assert.equal(r.from, 'akun-jojo');
+  assert.equal(r.name, 'Jojo');
+  assert.equal(r.inReplyTo, 'm1');
+});
+
+test('room: replyDelta isolates the reply and strips the echoed prompt', () => {
+  const pre = 'Percakapan lama\nHalo, apa kabar?';
+  const post = pre + '\nTes ruang obrolan — balas singkat: siap.\nsiap.';
+  assert.equal(roomChat.replyDelta(pre, post, 'Tes ruang obrolan — balas singkat: siap.'), 'siap.');
+  // Nothing new isolated -> empty (caller falls back to the snippet).
+  assert.equal(roomChat.replyDelta(pre, pre, 'x'), '');
+  assert.equal(roomChat.replyDelta('', '', 'x'), '');
+  // Unrelated divergence keeps the new tail as-is.
+  assert.equal(roomChat.replyDelta('abc', 'xyz baru', 'q'), 'xyz baru');
+});
+
+test('room: history appends, caps, and round-trips through JSON', () => {
+  let h = roomChat.emptyHistory();
+  for (let i = 0; i < 5; i++) {
+    h = roomChat.appendEntry(h, roomChat.replyEntry({ id: 'e' + i, ts: i, accountId: 'akun-piu', accountName: 'Piu', text: 't' + i, inReplyTo: null }), 3);
+  }
+  assert.deepEqual(h.entries.map(e => e.id), ['e2', 'e3', 'e4'], 'cap memotong dari depan');
+  const back = roomChat.parseHistory(JSON.stringify(h));
+  assert.deepEqual(back.entries.map(e => e.id), ['e2', 'e3', 'e4']);
+  assert.deepEqual(roomChat.parseHistory('bukan json'), { version: 1, entries: [] });
+  assert.deepEqual(roomChat.parseHistory('{"entries":[{"id":7,"kind":"x"}]}'), { version: 1, entries: [] });
+});
+
+test('room: send scripts are built safely (text is JSON-escaped, probe targets the composer)', () => {
+  const s = roomSend.buildSendScript('halo "dunia"\nbaris kedua');
+  assert.ok(s.includes(JSON.stringify('halo "dunia"\nbaris kedua')), 'teks disisipkan sebagai literal JSON');
+  assert.ok(s.includes('HTMLTextAreaElement'), 'memakai setter bawaan untuk field terkontrol');
+  assert.ok(roomSend.buildComposerProbeScript().includes('aria-label'), 'probe mencari komposer berlabel');
+  assert.ok(roomSend.buildFeedTextScript().includes('hatch-chat-scroll'), 'feed memakai elemen yang sama dengan snapshot balasan');
+});
+
+test('room: wiring — main, preload, and shell carry the room', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(main.includes("ipcMain.handle('room:send'"), 'main menangani room:send');
+  assert.ok(main.includes('room-history.json'), 'riwayat ruang persisten di userData');
+  assert.ok(preload.includes('sendRoom'), 'preload mengekspos sendRoom');
+  assert.ok(html.includes('id="roomPage"'), 'shell punya halaman Ruang Obrolan');
+  assert.ok(html.includes('id="navRoom"'), 'shell punya nav Ruang Obrolan');
 });
