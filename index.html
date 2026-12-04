@@ -180,33 +180,45 @@
   #settingsPage .krow .k { flex:none; min-width:158px; }
   #settingsPage kbd { background:var(--panel2); border:1px solid var(--line); border-bottom-width:2px; border-radius:6px; padding:1px 7px; font-family:inherit; font-size:12px; color:var(--txt); white-space:nowrap; }
 
-  /* ---------- Ruang Obrolan (v1.6.0) ---------- */
-  #roomPage { flex:1; padding:20px 26px 24px; display:none; min-height:0; }
+  /* ---------- Ruang Obrolan (v1.6.1: gaya grup chat) ---------- */
+  #roomPage { flex:1; padding:0 26px 18px; display:none; min-height:0; }
   #roomPage.show { display:flex; flex-direction:column; }
-  #roomPage h1 { font-size:21px; font-weight:700; }
-  .roomtargets { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:16px; }
-  .roomtargets .rtlabel { font-size:13px; font-weight:700; color:var(--sub); flex:none; }
-  #roomTargets { display:flex; gap:7px; flex-wrap:wrap; }
-  .tchip { border:1px solid var(--line); background:var(--panel); border-radius:16px; padding:5px 12px; font-size:12.5px; font-weight:600; color:var(--sub); cursor:pointer; display:inline-flex; gap:7px; align-items:center; font-family:inherit; }
-  .tchip:hover { background:var(--panel2); }
-  .tchip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
-  .tchip.on:hover { background:var(--accent); opacity:.92; }
-  .roomhint { font-size:12.5px; color:var(--mut); margin-top:8px; }
-  #roomTimeline { flex:1; overflow-y:auto; min-height:0; margin-top:6px; padding-right:4px; }
-  .roomempty { font-size:13.5px; color:var(--mut); line-height:1.6; margin-top:18px; max-width:560px; }
-  .rmsg { display:flex; gap:10px; margin-top:14px; align-items:flex-start; }
-  .rmsg .ini, .rmsg img.ava { width:32px; height:32px; font-size:11.5px; }
-  .rmsg .pix { width:32px; height:32px; }
-  .rmsg .rbody { background:var(--panel); border-radius:14px; padding:11px 14px; box-shadow:var(--shadow); max-width:660px; min-width:0; }
-  .rmsg.out .rbody { border-left:3px solid var(--accent); }
-  .rmsg .rhead { font-size:12.5px; color:var(--mut); display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
-  .rmsg .rhead b { color:var(--txt); font-size:13px; }
-  .rmsg .rtext { font-size:14px; line-height:1.55; white-space:pre-wrap; word-break:break-word; margin-top:3px; }
-  .rmsg .rtargets { display:flex; gap:6px; flex-wrap:wrap; margin-top:9px; }
-  .roomcomposer { display:flex; gap:10px; margin-top:14px; flex:none; }
-  #roomInput { flex:1; font:inherit; font-size:14px; line-height:1.5; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); color:var(--txt); resize:vertical; min-height:46px; max-height:140px; outline:none; }
+  .roomhead { display:flex; align-items:center; gap:12px; padding:16px 0 12px; border-bottom:1px solid var(--line); flex:none; }
+  .roomhead img.roomava { width:42px; height:42px; border-radius:12px; flex:none; }
+  .roomhead h1 { font-size:18px; font-weight:700; line-height:1.25; }
+  .roommembers { font-size:12.5px; color:var(--mut); margin-top:1px; }
+  .roomhead .btn { margin-left:auto; flex:none; }
+  #roomProgress { display:flex; align-items:center; gap:10px; margin-top:10px; flex:none; font-size:12.5px; color:var(--sub); }
+  #roomProgress[hidden] { display:none; }
+  #roomSuggest { border:1px solid var(--line); background:var(--panel); border-radius:14px; box-shadow:var(--shadow); margin-top:10px; overflow:hidden; flex:none; }
+  #roomSuggest[hidden] { display:none; }
+  .rsug { display:flex; align-items:center; gap:9px; padding:8px 13px; font-size:13.5px; cursor:pointer; }
+  .rsug.on { background:var(--panel2); }
+  .rsug .ini, .rsug img.ava { width:26px; height:26px; font-size:10px; flex:none; }
+  .rsug .pix { width:26px; height:26px; flex:none; }
+  .rtyping { font-size:12.5px; color:var(--mut); font-style:italic; margin-top:12px; padding-left:39px; }
+  #roomTimeline { flex:1; overflow-y:auto; min-height:0; padding:4px 4px 6px 0; }
+  .roomempty { font-size:13.5px; color:var(--mut); line-height:1.6; margin:18px auto 0; max-width:480px; text-align:center; }
+  .rmsg { display:flex; gap:9px; margin-top:14px; align-items:flex-end; }
+  .rmsg.out { justify-content:flex-end; }
+  .rmsg .ini, .rmsg img.ava { width:30px; height:30px; font-size:11px; flex:none; }
+  .rmsg .pix { width:30px; height:30px; flex:none; }
+  .rmsg .rbody { background:var(--panel); border-radius:16px; border-bottom-left-radius:5px; padding:9px 13px 10px; box-shadow:var(--shadow); max-width:600px; min-width:0; }
+  .rmsg.out .rbody { background:var(--accent); color:#fff; border-radius:16px; border-bottom-right-radius:5px; border-bottom-left-radius:16px; }
+  .rmsg .rhead { font-size:12px; color:var(--mut); display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .rmsg .rhead b { color:var(--accent); font-size:12.5px; }
+  .rmsg.out .rhead b { color:#fff; }
+  .rmsg .relaytag { font-size:10.5px; font-weight:700; letter-spacing:.02em; background:var(--panel2); color:var(--sub); border-radius:8px; padding:1px 7px; box-shadow:inset 0 0 0 1px var(--line); }
+  .rmsg .rtext { font-size:14px; line-height:1.55; white-space:pre-wrap; word-break:break-word; margin-top:2px; }
+  .rmsg .rstatus { font-size:11.5px; color:var(--mut); margin-top:5px; line-height:1.5; }
+  .rmsg.out .rstatus { text-align:right; color:rgba(255,255,255,.78); }
+  .rmsg .rstatus .fail { color:var(--danger); font-weight:600; }
+  .rmsg.out .rstatus .fail { color:#ffd9d4; }
+  .rmsg .rchain { font-size:11.5px; color:var(--mut); margin-top:5px; font-style:italic; }
+  .roomcomposer { display:flex; gap:10px; margin-top:10px; flex:none; align-items:flex-end; }
+  #roomInput { flex:1; font:inherit; font-size:14px; line-height:1.5; padding:11px 16px; border:1px solid var(--line); border-radius:22px; background:var(--panel); color:var(--txt); resize:none; min-height:46px; max-height:140px; outline:none; }
   #roomInput:focus { border-color:var(--accent); }
-  .roomcomposer .btn { align-self:flex-end; }
+  .roomcomposer .btn { border-radius:22px; padding:11px 20px; flex:none; }
   #roomStatus { font-size:12.5px; color:var(--mut); margin-top:8px; min-height:16px; flex:none; }
 
   /* ---------- Sesi akun (ala layar Chat Hub) ---------- */
@@ -264,7 +276,7 @@
     <nav class="nav">
       <a id="navHome"><span>&#9673;</span> <span data-i18n="navHome">Beranda</span></a>
       <a id="navSession"><span>&#9638;</span> <span data-i18n="navSession">Sesi akun</span></a>
-      <a id="navRoom"><span>&#128172;</span> <span data-i18n="navRoom">Ruang Obrolan</span></a>
+      <a id="navRoom"><span>&#128172;</span> <span data-i18n="navRoom">Ruang Obrolan</span> <span class="bdg" id="navRoomBadge" style="display:none"></span></a>
       <a id="navSettings"><span>&#9881;</span> <span data-i18n="navSettings">Pengaturan</span></a>
     </nav>
 
@@ -277,7 +289,7 @@
       <div class="mode"><span>&#9790;</span> <span data-i18n="darkMode">Mode gelap</span>
         <button class="switch" id="darkSwitch" aria-label="Ganti mode gelap/terang"></button>
       </div>
-      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.6.0</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
+      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.6.1</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
     </div>
   </aside>
 
@@ -315,7 +327,7 @@
           <button class="btn small" id="updCheckBtn" data-i18n="checkUpdate">Periksa update</button>
           <span id="updateStatus"></span>
         </div>
-        <div class="footer">Muse Hub v1.6.0 &middot; &copy; 2026 Pican Dev by GegeVision</div>
+        <div class="footer">Muse Hub v1.6.1 &middot; &copy; 2026 Pican Dev by GegeVision</div>
       </section>
 
       <!-- ===== PENGATURAN ===== -->
@@ -400,16 +412,22 @@
 
       <!-- ===== RUANG OBROLAN ===== -->
       <section id="roomPage">
-        <h1 data-i18n="roomTitle">Ruang Obrolan</h1>
-        <p class="subnote" data-i18n="roomSubnote">Satu ruang untuk semua akun. Pesan yang kamu kirim di sini diteruskan ke sesi tiap akun tujuan, dan balasan mereka kembali masuk ke timeline ini.</p>
-        <div class="roomtargets">
-          <span class="rtlabel" data-i18n="roomTargetsLabel">Kirim ke</span>
-          <div id="roomTargets"></div>
+        <div class="roomhead">
+          <img class="roomava" src="assets/icon.png" alt="">
+          <div>
+            <h1 data-i18n="roomTitle">Ruang Obrolan</h1>
+            <div class="roommembers" id="roomMembers"></div>
+          </div>
+          <button class="btn small" id="roomClearBtn" data-i18n="roomClearBtn">Bersihkan riwayat</button>
         </div>
-        <p class="roomhint" data-i18n="roomMentionHint">Atau tulis @nama akun di dalam pesan untuk mengarahkan pesan itu — sebutan di pesan selalu menang atas pilihan di atas.</p>
         <div id="roomTimeline"></div>
+        <div id="roomProgress" hidden>
+          <span id="roomProgressText"></span>
+          <button class="btn small" id="roomCancelBtn" data-i18n="roomCancelBtn">Batalkan</button>
+        </div>
+        <div id="roomSuggest" hidden></div>
         <div class="roomcomposer">
-          <textarea id="roomInput" rows="2"></textarea>
+          <textarea id="roomInput" rows="1"></textarea>
           <button class="btn primary" id="roomSendBtn" data-i18n="roomSendBtn">Kirim</button>
         </div>
         <div id="roomStatus"></div>
@@ -430,6 +448,7 @@
 <script src="lib/i18n-dict.js"></script>
 <script src="lib/changelog.js"></script>
 <script src="lib/sidebar-token.js"></script>
+<script src="lib/room-chat.js"></script>
 <script>
   const acctListEl = document.getElementById('acctList');
   const homeEl = document.getElementById('homePage');
@@ -449,7 +468,13 @@
   const navSettingsEl = document.getElementById('navSettings');
   const roomEl = document.getElementById('roomPage');
   const roomTimelineEl = document.getElementById('roomTimeline');
-  const roomTargetsEl = document.getElementById('roomTargets');
+  const roomMembersEl = document.getElementById('roomMembers');
+  const roomProgressEl = document.getElementById('roomProgress');
+  const roomProgressTextEl = document.getElementById('roomProgressText');
+  const roomCancelBtnEl = document.getElementById('roomCancelBtn');
+  const roomClearBtnEl = document.getElementById('roomClearBtn');
+  const roomSuggestEl = document.getElementById('roomSuggest');
+  const navRoomBadgeEl = document.getElementById('navRoomBadge');
   const roomInputEl = document.getElementById('roomInput');
   const roomSendBtnEl = document.getElementById('roomSendBtn');
   const roomStatusEl = document.getElementById('roomStatus');
@@ -1083,13 +1108,18 @@
     }
   }
 
-  // ---- Ruang Obrolan (v1.6.0) ----
-  // Shell-local composer state: the target picker and the draft live
-  // here (not in the main-process state), so a state push — a quota
-  // refresh, a reply landing — never wipes what is being typed. The
-  // timeline itself renders from state.room.messages, which the main
-  // process owns and persists.
-  let roomSel = null; // null = all accounts; otherwise a Set of ids
+  // ---- Ruang Obrolan (v1.6.1: grup chat + relay) ----
+  // Styled like a real group chat: the Owner's messages sit on the
+  // right as accent bubbles, account replies on the left with avatar
+  // and name, and a relay forward renders as its sending account's
+  // message with a small relay tag. There is no target picker —
+  // routing comes from the message text alone (no @mention =
+  // broadcast to every account, @mention = that account only; the
+  // main process resolves it). Shell-local composer state: the draft
+  // lives here (not in the main-process state), so a state push — a
+  // quota refresh, a reply landing — never wipes what is being typed.
+  // The timeline itself renders from state.room.messages, which the
+  // main process owns and persists.
   let roomDraft = '';
   let roomBusy = false;
   function roomFailLabel(reason) {
@@ -1097,32 +1127,52 @@
     const dict = I18N[state.lang] || {};
     return typeof dict[key] === 'string' ? dict[key] : t('roomFail_error');
   }
-  function renderRoomTargets() {
-    roomTargetsEl.innerHTML = '';
-    const all = document.createElement('button');
-    all.className = 'tchip' + (roomSel === null ? ' on' : '');
-    all.textContent = t('roomAll');
-    all.addEventListener('click', () => { roomSel = null; renderRoomTargets(); });
-    roomTargetsEl.appendChild(all);
-    for (const acct of state.accounts) {
-      const chip = document.createElement('button');
-      chip.className = 'tchip' + (roomSel !== null && roomSel.has(acct.id) ? ' on' : '');
-      chip.textContent = acct.name;
-      chip.addEventListener('click', () => {
-        if (roomSel === null) roomSel = new Set([acct.id]);
-        else if (roomSel.has(acct.id)) roomSel.delete(acct.id);
-        else roomSel.add(acct.id);
-        renderRoomTargets();
-      });
-      roomTargetsEl.appendChild(chip);
+  // Small muted delivery line under an outgoing bubble: "sending…"
+  // while any target is pending, the sent label when everything
+  // landed, each failed target named in small red, and each cancelled
+  // target named muted — no big chips.
+  function roomStatusElFor(m) {
+    if (!Array.isArray(m.targets) || !m.targets.length) return null;
+    const el = document.createElement('div');
+    el.className = 'rstatus';
+    const fails = m.targets.filter(tg => tg.status === 'failed');
+    const cancels = m.targets.filter(tg => tg.status === 'cancelled');
+    const pending = m.targets.some(tg => tg.status === 'pending');
+    if (fails.length || cancels.length) {
+      let first = true;
+      const sep = () => { if (!first) el.appendChild(document.createTextNode('  ')); first = false; };
+      for (const tg of fails) {
+        sep();
+        const s = document.createElement('span');
+        s.className = 'fail';
+        s.textContent = tg.name + ' \u00B7 ' + roomFailLabel(tg.reason);
+        el.appendChild(s);
+      }
+      for (const tg of cancels) {
+        sep();
+        el.appendChild(document.createTextNode(tg.name + ' \u00B7 ' + t('roomStatusCancelled')));
+      }
+      if (pending) { sep(); el.appendChild(document.createTextNode(t('roomStatusPending'))); }
+    } else if (pending) {
+      el.textContent = t('roomStatusPending');
+    } else {
+      el.textContent = t('roomStatusSent');
     }
+    return el;
   }
   function renderRoom() {
     roomInputEl.placeholder = t('roomPlaceholder');
     if (document.activeElement !== roomInputEl && roomInputEl.value !== roomDraft) {
       roomInputEl.value = roomDraft;
     }
-    renderRoomTargets();
+    roomMembersEl.textContent = t('roomMembers', { n: state.accounts.length });
+    const sending = state.room && state.room.sending;
+    if (sending) {
+      roomProgressEl.hidden = false;
+      roomProgressTextEl.textContent = t('roomProgress', { done: sending.done, total: sending.total });
+    } else {
+      roomProgressEl.hidden = true;
+    }
     // Stick to the bottom when the reader is already there (or the
     // timeline was empty); never yank a reader who scrolled up.
     const stick = roomTimelineEl.scrollHeight - roomTimelineEl.scrollTop - roomTimelineEl.clientHeight < 90
@@ -1137,8 +1187,10 @@
       return;
     }
     for (const m of msgs) {
+      const isRelay = m.kind === 'out' && m.relay && typeof m.relay === 'object';
+      const mine = m.kind === 'out' && !isRelay;
       const row = document.createElement('div');
-      row.className = 'rmsg ' + (m.kind === 'out' ? 'out' : 'in');
+      row.className = 'rmsg ' + (mine ? 'out' : 'in');
       const body = document.createElement('div');
       body.className = 'rbody';
       const head = document.createElement('div');
@@ -1146,49 +1198,55 @@
       const who = document.createElement('b');
       const when = document.createElement('span');
       when.textContent = m.ts ? replyWhenLabel(m.ts) : '';
-      if (m.kind === 'out') {
+      if (mine) {
         who.textContent = t('roomYou');
         row.appendChild(body);
       } else {
-        const acct = state.accounts.find(a => a.id === m.from);
+        const senderId = isRelay ? m.relay.fromId : m.from;
+        const senderName = isRelay ? (m.relay.fromName || senderId) : (m.name || m.from);
+        const acct = state.accounts.find(a => a.id === senderId);
         if (acct) row.appendChild(faceEl(acct, '', true));
         else {
           const ini = document.createElement('span');
           ini.className = 'ini';
           ini.style.background = '#8a8f98';
-          ini.textContent = initialsOf(m.name || '?');
+          ini.textContent = initialsOf(senderName || '?');
           row.appendChild(ini);
         }
-        who.textContent = m.name || m.from;
+        who.textContent = senderName;
         row.appendChild(body);
       }
       head.appendChild(who);
+      if (isRelay) {
+        const tag = document.createElement('span');
+        tag.className = 'relaytag';
+        tag.textContent = t('roomRelayTag') + ' \u00B7 ' + t('roomRelayRound', { n: m.relay.round });
+        head.appendChild(tag);
+      }
       head.appendChild(when);
       body.appendChild(head);
       const tx = document.createElement('div');
       tx.className = 'rtext';
       tx.textContent = m.text || '';
       body.appendChild(tx);
-      if (m.kind === 'out' && Array.isArray(m.targets)) {
-        const tg = document.createElement('div');
-        tg.className = 'rtargets';
-        for (const tgt of m.targets) {
-          const chip = document.createElement('span');
-          if (tgt.status === 'sent') {
-            chip.className = 'chip ok';
-            chip.textContent = tgt.name + ' \u00B7 ' + t('roomStatusSent');
-          } else if (tgt.status === 'failed') {
-            chip.className = 'chip bad';
-            chip.textContent = tgt.name + ' \u00B7 ' + roomFailLabel(tgt.reason);
-          } else {
-            chip.className = 'chip gray';
-            chip.textContent = tgt.name + ' \u00B7 ' + t('roomStatusPending');
-          }
-          tg.appendChild(chip);
-        }
-        body.appendChild(tg);
+      if (m.kind === 'out') {
+        const st = roomStatusElFor(m);
+        if (st) body.appendChild(st);
+      }
+      if (m.chainClosed) {
+        const note = document.createElement('div');
+        note.className = 'rchain';
+        note.textContent = t('roomChainDone');
+        body.appendChild(note);
       }
       roomTimelineEl.appendChild(row);
+    }
+    const answering = (state.room && Array.isArray(state.room.answering)) ? state.room.answering : [];
+    for (const name of answering) {
+      const ty = document.createElement('div');
+      ty.className = 'rtyping';
+      ty.textContent = t('roomTyping', { name });
+      roomTimelineEl.appendChild(ty);
     }
     if (stick) roomTimelineEl.scrollTop = roomTimelineEl.scrollHeight;
   }
@@ -1196,17 +1254,13 @@
     if (roomBusy) return;
     const text = roomInputEl.value.trim();
     if (!text) return;
-    if (roomSel !== null && roomSel.size === 0) {
-      roomStatusEl.textContent = t('roomTargetsNone');
-      return;
-    }
     roomBusy = true;
     roomSendBtnEl.disabled = true;
     roomSendBtnEl.textContent = t('roomSending');
     roomStatusEl.textContent = '';
     let res = null;
     try {
-      res = await window.museMulti.sendRoom(text, roomSel === null ? null : [...roomSel]);
+      res = await window.museMulti.sendRoom(text, null);
     } catch (_) { res = null; }
     roomBusy = false;
     roomSendBtnEl.disabled = false;
@@ -1216,14 +1270,82 @@
       roomInputEl.value = '';
       roomStatusEl.textContent = '';
     } else {
-      roomStatusEl.textContent = res && res.reason === 'no-targets' ? t('roomTargetsNone') : t('roomSendFailed');
+      roomStatusEl.textContent = t('roomSendFailed');
     }
   }
-  roomInputEl.addEventListener('input', () => { roomDraft = roomInputEl.value; });
+  roomInputEl.addEventListener('input', () => { roomDraft = roomInputEl.value; roomSugIndex = 0; updateRoomSuggest(); });
   roomInputEl.addEventListener('keydown', (ev) => {
+    if (!roomSuggestEl.hidden) {
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        roomSugIndex = (roomSugIndex + (ev.key === 'ArrowDown' ? 1 : -1) + roomSugItems.length) % roomSugItems.length;
+        paintRoomSuggest();
+        return;
+      }
+      if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); applyRoomSuggest(roomSugIndex); return; }
+      if (ev.key === 'Escape') { hideRoomSuggest(); return; }
+    }
     if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); doRoomSend(); }
   });
+  roomInputEl.addEventListener('keyup', (ev) => {
+    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'Home' || ev.key === 'End') updateRoomSuggest();
+  });
+  roomInputEl.addEventListener('click', updateRoomSuggest);
+  roomInputEl.addEventListener('blur', () => { setTimeout(hideRoomSuggest, 150); });
   roomSendBtnEl.addEventListener('click', doRoomSend);
+  roomCancelBtnEl.addEventListener('click', async () => {
+    try { await window.museMulti.cancelRoomSend(); } catch (_) {}
+  });
+  roomClearBtnEl.addEventListener('click', async () => {
+    try { await window.museMulti.clearRoom(); } catch (_) {}
+  });
+
+  // ---- @mention autocomplete (v1.6.1) ----
+  // The suggestion math (which token is active, who matches, how a
+  // pick rewrites the text) is the pure logic in lib/room-chat.js —
+  // the same file the main process uses — loaded above as
+  // window.MUSE_ROOM_CHAT. This block is only the dropdown DOM.
+  const ROOM_CHAT = window.MUSE_ROOM_CHAT || null;
+  let roomSugItems = [];
+  let roomSugIndex = 0;
+  function hideRoomSuggest() {
+    roomSugItems = [];
+    roomSuggestEl.hidden = true;
+    roomSuggestEl.innerHTML = '';
+  }
+  function paintRoomSuggest() {
+    roomSuggestEl.innerHTML = '';
+    roomSugItems.forEach((acct, i) => {
+      const item = document.createElement('div');
+      item.className = 'rsug' + (i === roomSugIndex ? ' on' : '');
+      item.appendChild(faceEl(acct, '', true));
+      const nm = document.createElement('span');
+      nm.textContent = acct.name;
+      item.appendChild(nm);
+      item.addEventListener('mousedown', (ev) => { ev.preventDefault(); applyRoomSuggest(i); });
+      roomSuggestEl.appendChild(item);
+    });
+    roomSuggestEl.hidden = roomSugItems.length === 0;
+  }
+  function updateRoomSuggest() {
+    if (!ROOM_CHAT || document.activeElement !== roomInputEl) { hideRoomSuggest(); return; }
+    const caret = roomInputEl.selectionStart == null ? roomInputEl.value.length : roomInputEl.selectionStart;
+    roomSugItems = ROOM_CHAT.suggestMentions(roomInputEl.value, caret, state.accounts);
+    if (!roomSugItems.length) { hideRoomSuggest(); return; }
+    if (roomSugIndex >= roomSugItems.length) roomSugIndex = 0;
+    paintRoomSuggest();
+  }
+  function applyRoomSuggest(i) {
+    const acct = roomSugItems[i];
+    if (!acct || !ROOM_CHAT) return;
+    const caret = roomInputEl.selectionStart == null ? roomInputEl.value.length : roomInputEl.selectionStart;
+    const r = ROOM_CHAT.applyMention(roomInputEl.value, caret, acct.name);
+    roomInputEl.value = r.text;
+    roomDraft = r.text;
+    hideRoomSuggest();
+    roomInputEl.focus();
+    try { roomInputEl.setSelectionRange(r.caret, r.caret); } catch (_) {}
+  }
 
   function render() {
     // Never rebuild the list DOM under an in-progress rename (finding I-3):
@@ -1239,6 +1361,9 @@
     navHomeEl.classList.toggle('on', onHome);
     navSessionEl.classList.toggle('on', onSession);
     navRoomEl.classList.toggle('on', onRoom);
+    const roomUnread = (state.room && state.room.unread) || 0;
+    navRoomBadgeEl.style.display = roomUnread > 0 ? '' : 'none';
+    navRoomBadgeEl.textContent = roomUnread > 99 ? '99+' : String(roomUnread);
     navSettingsEl.classList.toggle('on', onSettings);
     homeEl.classList.toggle('show', onHome);
     sessionEl.classList.toggle('show', onSession);

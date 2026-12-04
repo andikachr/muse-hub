@@ -654,11 +654,11 @@ test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.6.0', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.6.1', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.6.0');
+  assert.equal(pkg.version, '1.6.1');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -666,7 +666,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.6.0 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.6.1 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -1152,4 +1152,203 @@ test('room: replyDelta anchors on the last sent message, immune to feed re-rende
   // No verbatim anchor (message re-rendered differently) -> the
   // prefix-diff fallback still applies.
   assert.equal(roomChat.replyDelta('abc', 'abcdef', 'tak-ada'), 'def');
+});
+
+// ---------- room relay (v1.6.1, stage 2) ----------
+
+test('relay: a reply mentioning another account forms a chain at round 1', () => {
+  const plan = roomChat.planRelay({
+    replyText: 'Siap, @Jojo lanjutkan.',
+    accounts: ROOM_ACCOUNTS, senderId: 'akun-piu', round: 0, chainId: null, replyId: 'in-1',
+  });
+  assert.equal(plan.action, 'relay');
+  assert.deepEqual(plan.targetIds, ['akun-jojo']);
+  assert.equal(plan.round, 1);
+  assert.equal(plan.chainId, 'in-1', 'rantai pertama memakai id balasan pemicu sebagai chainId');
+});
+
+test('relay: the chain continues with the same chainId at round 2', () => {
+  const plan = roomChat.planRelay({
+    replyText: '@Pi giliranmu.',
+    accounts: ROOM_ACCOUNTS, senderId: 'akun-jojo', round: 1, chainId: 'in-1', replyId: 'in-2',
+  });
+  assert.equal(plan.action, 'relay');
+  assert.equal(plan.round, 2);
+  assert.equal(plan.chainId, 'in-1');
+  assert.deepEqual(plan.targetIds, ['akun-pi']);
+});
+
+test('relay: the 3-round cap closes the chain instead of relaying a 4th hop', () => {
+  assert.equal(roomChat.RELAY_MAX_ROUNDS, 3);
+  const atCap = roomChat.planRelay({
+    replyText: '@Piu lagi.',
+    accounts: ROOM_ACCOUNTS, senderId: 'akun-pi', round: 3, chainId: 'in-1', replyId: 'in-4',
+  });
+  assert.equal(atCap.action, 'capped');
+  assert.equal(atCap.chainId, 'in-1');
+  const lastAllowed = roomChat.planRelay({
+    replyText: '@Piu lagi.',
+    accounts: ROOM_ACCOUNTS, senderId: 'akun-pi', round: 2, chainId: 'in-1', replyId: 'in-3',
+  });
+  assert.equal(lastAllowed.action, 'relay');
+  assert.equal(lastAllowed.round, 3);
+});
+
+test('relay: self-mentions never relay to the sender', () => {
+  const onlySelf = roomChat.planRelay({
+    replyText: '@Piu aku sendiri.',
+    accounts: ROOM_ACCOUNTS, senderId: 'akun-piu', round: 0, chainId: null, replyId: 'in-9',
+  });
+  assert.equal(onlySelf.action, 'none');
+  const selfPlusOther = roomChat.planRelay({
+    replyText: '@Piu dan @Jojo ya.',
+    accounts: ROOM_ACCOUNTS, senderId: 'akun-piu', round: 0, chainId: null, replyId: 'in-9',
+  });
+  assert.equal(selfPlusOther.action, 'relay');
+  assert.deepEqual(selfPlusOther.targetIds, ['akun-jojo']);
+});
+
+test('relay: a target named twice in one reply is targeted once per round', () => {
+  const plan = roomChat.planRelay({
+    replyText: '@Jojo @Jojo @Jojo lanjutkan.',
+    accounts: ROOM_ACCOUNTS, senderId: 'akun-piu', round: 0, chainId: null, replyId: 'in-9',
+  });
+  assert.deepEqual(plan.targetIds, ['akun-jojo']);
+});
+
+test('relay: a reply without any mention goes nowhere', () => {
+  const plan = roomChat.planRelay({
+    replyText: 'Siap, sudah beres.',
+    accounts: ROOM_ACCOUNTS, senderId: 'akun-piu', round: 0, chainId: null, replyId: 'in-9',
+  });
+  assert.deepEqual(plan, { action: 'none' });
+});
+
+test('relay: @semua in a reply relays to every other account, never the sender', () => {
+  const plan = roomChat.planRelay({
+    replyText: '@semua dengar ini.',
+    accounts: ROOM_ACCOUNTS, senderId: 'akun-jojo', round: 1, chainId: 'in-1', replyId: 'in-2',
+  });
+  assert.equal(plan.action, 'relay');
+  assert.deepEqual(plan.targetIds, ['akun-piu', 'akun-muse-akun-1', 'akun-pi']);
+});
+
+test('relay: relay entry carries the original sender attribution and survives a history round-trip', () => {
+  const e = roomChat.relayEntry({
+    id: 'out-r1', ts: 300, text: 'Siap, @Jojo lanjutkan.',
+    targetIds: ['akun-jojo'], accounts: ROOM_ACCOUNTS,
+    fromId: 'akun-piu', fromName: 'Piu', round: 1, chainId: 'in-1', inReplyTo: 'in-1',
+  });
+  assert.equal(e.kind, 'out');
+  assert.equal(e.from, 'akun-piu');
+  assert.deepEqual(e.relay, { fromId: 'akun-piu', fromName: 'Piu', round: 1, chainId: 'in-1', inReplyTo: 'in-1' });
+  assert.deepEqual(e.targets.map(t => t.status), ['pending']);
+  const h = roomChat.appendEntry(roomChat.emptyHistory(), e);
+  const back = roomChat.parseHistory(JSON.stringify(h));
+  assert.equal(back.entries.length, 1);
+  assert.equal(back.entries[0].relay.fromName, 'Piu');
+});
+
+test('relay: markChainClosed flags a reply entry immutably', () => {
+  const r = roomChat.replyEntry({ id: 'in-4', ts: 400, accountId: 'akun-pi', accountName: 'Pi', text: '@Piu lagi.', inReplyTo: 'out-r3' });
+  const closed = roomChat.markChainClosed(r);
+  assert.equal(closed.chainClosed, true);
+  assert.equal(r.chainClosed, undefined, 'entri asal tidak berubah');
+  const h = roomChat.appendEntry(roomChat.emptyHistory(), closed);
+  const back = roomChat.parseHistory(JSON.stringify(h));
+  assert.equal(back.entries[0].chainClosed, true);
+});
+
+test('relay: relaySendText wraps the forwarded text with its attribution', () => {
+  const wrapped = roomChat.relaySendText('Siap, @Jojo lanjutkan.', 'Piu');
+  assert.ok(wrapped.includes('Piu'), 'nama pengirim asal disebut');
+  assert.ok(wrapped.includes('Siap, @Jojo lanjutkan.'), 'teks asli utuh di dalam bungkus');
+  assert.ok(wrapped.length > 'Siap, @Jojo lanjutkan.'.length, 'ada awalan atribusi');
+});
+
+test('relay: wiring — main relays from captures and the shell renders relay entries', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(main.includes('planRelay'), 'main merencanakan relay dari balasan tertangkap');
+  assert.ok(main.includes('MUSE_MULTI_TEST_RELAY'), 'hook uji lapangan relay ada');
+  assert.ok(html.includes('roomRelayTag'), 'shell menampilkan penanda relay');
+  assert.ok(html.includes('roomChainDone'), 'shell menampilkan penanda rantai selesai');
+});
+
+test('room autocomplete: mentionContext finds the @-token at the caret', () => {
+  assert.deepEqual(roomChat.mentionContext('halo @Pi', 8), { start: 5, query: 'Pi' });
+  assert.deepEqual(roomChat.mentionContext('@Muse Ak', 9), { start: 0, query: 'Muse Ak' });
+  assert.deepEqual(roomChat.mentionContext('halo @Pi, cek', 8), { start: 5, query: 'Pi' });
+  assert.deepEqual(roomChat.mentionContext('halo @', 6), { start: 5, query: '' });
+  assert.deepEqual(roomChat.mentionContext('halo @Pi dan @Jo', 16), { start: 13, query: 'Jo' });
+  assert.equal(roomChat.mentionContext('halo dunia', 10), null);
+  assert.equal(roomChat.mentionContext('halo @Pi', 3), null, 'karet sebelum @ bukan konteks mention');
+});
+
+test('room autocomplete: suggestMentions filters by prefix, case-insensitive, space names included', () => {
+  assert.deepEqual(roomChat.suggestMentions('halo @mu', 8, ROOM_ACCOUNTS).map(a => a.id), ['akun-muse-akun-1']);
+  assert.deepEqual(roomChat.suggestMentions('halo @', 6, ROOM_ACCOUNTS).map(a => a.id), ROOM_ACCOUNTS.map(a => a.id));
+  assert.deepEqual(roomChat.suggestMentions('halo @x', 7, ROOM_ACCOUNTS), []);
+  assert.deepEqual(roomChat.suggestMentions('halo', 4, ROOM_ACCOUNTS), []);
+  assert.deepEqual(roomChat.suggestMentions('@P', 2, ROOM_ACCOUNTS).map(a => a.id), ['akun-piu', 'akun-pi']);
+});
+
+test('room autocomplete: applyMention replaces the token and places the caret after it', () => {
+  assert.deepEqual(roomChat.applyMention('halo @Pi', 8, 'Piu'), { text: 'halo @Piu ', caret: 10 });
+  assert.deepEqual(roomChat.applyMention('@Mu halo', 3, 'Muse Akun 1'), { text: '@Muse Akun 1 halo', caret: 12 });
+  assert.deepEqual(roomChat.applyMention('halo', 4, 'Piu'), { text: 'halo', caret: 4 }, 'tanpa konteks mention teks tidak berubah');
+});
+
+test('room progress: markTargetsCancelled flags only still-pending targets, immutably', () => {
+  let e = roomChat.outgoingEntry({ id: 'm9', ts: 1, text: 'halo', targetIds: ['akun-piu', 'akun-jojo', 'akun-pi'], accounts: ROOM_ACCOUNTS });
+  e = roomChat.setTargetStatus(e, 'akun-piu', 'sent', null);
+  const c = roomChat.markTargetsCancelled(e, ['akun-jojo', 'akun-pi', 'akun-piu']);
+  assert.deepEqual(c.targets.map(t => t.status), ['sent', 'cancelled', 'cancelled'], 'yang sudah terkirim tidak pernah ditulis ulang jadi dibatalkan');
+  assert.equal(c.targets[1].reason, 'cancelled');
+  assert.deepEqual(e.targets.map(t => t.status), ['sent', 'pending', 'pending'], 'entri asal tidak berubah');
+});
+
+test('room unread: nextRoomUnread counts arrivals only while the room is not being viewed', () => {
+  assert.equal(roomChat.nextRoomUnread(0, false), 1);
+  assert.equal(roomChat.nextRoomUnread(2, false), 3);
+  assert.equal(roomChat.nextRoomUnread(5, true), 0);
+  assert.equal(roomChat.nextRoomUnread(0, true), 0);
+});
+
+test('room capture: stableFeedText needs two equal consecutive samples', () => {
+  assert.equal(roomChat.stableFeedText(['a', 'ab', 'ab']), 'ab');
+  assert.equal(roomChat.stableFeedText(['a', 'ab']), null);
+  assert.equal(roomChat.stableFeedText([null, 'x', 'x']), 'x');
+  assert.equal(roomChat.stableFeedText(['x', null]), null);
+  assert.equal(roomChat.stableFeedText([]), null);
+  assert.equal(roomChat.stableFeedText(['sama']), null, 'satu sampel belum cukup');
+});
+
+test('room extras wiring: clear + cancel IPC, nav badge, progress row, suggest box (v1.6.1)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(main.includes("ipcMain.handle('room:clear'"), 'main menangani room:clear');
+  assert.ok(main.includes("ipcMain.handle('room:cancel'"), 'main menangani room:cancel');
+  assert.ok(preload.includes('clearRoom'), 'preload mengekspos clearRoom');
+  assert.ok(preload.includes('cancelRoomSend'), 'preload mengekspos cancelRoomSend');
+  assert.ok(html.includes('id="roomClearBtn"'), 'tombol bersihkan riwayat ada di ruang');
+  assert.ok(html.includes('id="navRoomBadge"'), 'lencana belum-dibaca ada di nav ruang');
+  assert.ok(html.includes('id="roomProgress"'), 'baris progres pengiriman ada di ruang');
+  assert.ok(html.includes('id="roomSuggest"'), 'kotak saran @mention ada di ruang');
+  assert.ok(html.includes('lib/room-chat.js'), 'shell memuat logika mention dari lib yang sama');
+});
+
+test('room UI: group-chat look — no target picker, header shows the member count (v1.6.1)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(!html.includes('id="roomTargets"'), 'pemilih target "Kirim ke" sudah tidak ada');
+  assert.ok(!html.includes('roomSel'), 'state pemilih target sudah tidak ada di shell');
+  assert.ok(html.includes('id="roomMembers"'), 'header ruang menampilkan jumlah anggota');
+  assert.ok(html.includes('sendRoom(text, null)'), 'pengiriman selalu dari teks saja (mention/broadcast)');
 });

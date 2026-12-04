@@ -433,7 +433,14 @@ function publicState() {
     update: updateInfo,
     updateEnabled: Boolean(updater.RELEASE_REPO),
     version: APP_VERSION,
-    room: { messages: roomHistory.entries.slice(-200) },
+    room: {
+      messages: roomHistory.entries.slice(-200),
+      unread: roomUnread,
+      answering: [...roomAnswering]
+        .map(id => (accounts.find(a => a.id === id) || {}).name)
+        .filter(Boolean),
+      sending: roomProgress,
+    },
   };
 }
 function refreshBadge() {
@@ -478,7 +485,10 @@ function pollReplies() {
   // Room sends that never see a finish (page closed, reply interrupted)
   // expire so a much later unrelated finish is never misread as theirs.
   for (const [pid, p] of roomPending) {
-    if (Date.now() - p.ts > ROOM_PENDING_MAX_MS) roomPending.delete(pid);
+    if (Date.now() - p.ts > ROOM_PENDING_MAX_MS) {
+      roomPending.delete(pid);
+      if (roomAnswering.delete(pid)) sendState();
+    }
   }
   for (const [id, view] of views) {
     const wc = view.webContents;
@@ -487,6 +497,16 @@ function pollReplies() {
     if (!url || !url.startsWith(HOME_ORIGIN)) continue;
     wc.executeJavaScript(SNAPSHOT_SCRIPT).then((snap) => {
       if (!snap || typeof snap !== 'object') return;
+      // Room "sedang menjawab" indicator: the composer's exact Stop
+      // button is the same generation signal the detector keys on;
+      // while a room send is pending for this account, its presence
+      // means that account is producing the room's reply right now.
+      // Cleared on capture or pending expiry — not on Stop flicker —
+      // so the indicator never blinks during tool-call pauses.
+      if (roomPending.has(id) && snap.stopPresent === true && !roomAnswering.has(id)) {
+        roomAnswering.add(id);
+        sendState();
+      }
       const hit = replyMonitor.observe(id, snap);
       if (!hit) return;
       // Room Chat capture: a finish on an account with a pending room
@@ -573,7 +593,21 @@ function handleReplyFinished(id, snippet) {
 // are never pulled into the room. History persists in
 // room-history.json in userData and is reloaded at startup.
 let roomHistory = roomChat.emptyHistory();
-const roomPending = new Map(); // account id -> { outId, baseline, text, ts }
+// account id -> { outId, baseline, text, ts, round, chainId } — the
+// round/chainId pair is the relay state (v1.6.1): an Owner send is
+// round 0 with no chain; a relay send carries its round and chain so
+// the reply it prompts can continue (or close) the same chain.
+const roomPending = new Map();
+// Room extras (v1.6.1): unread badge counter for the room nav (reset
+// when the room is opened), the set of accounts currently generating
+// a room reply (the "sedang menjawab" indicator, driven by the same
+// Stop signal the reply detector samples), the live fan-out progress
+// ({ done, total } while a broadcast/relay is being sent, else null),
+// and the cooperative cancel flag for the in-flight fan-out.
+let roomUnread = 0;
+const roomAnswering = new Set();
+let roomProgress = null;
+let roomCancelRequested = false;
 const ROOM_PENDING_MAX_MS = 10 * 60 * 1000;
 let roomSeq = 0;
 function roomEntryId(prefix) {
@@ -609,13 +643,41 @@ async function captureRoomReply(id, snippet) {
   let replyText = '';
   const view = views.get(id);
   if (view && !view.webContents.isDestroyed()) {
-    const post = await execInView(view, roomSend.buildFeedTextScript());
-    if (typeof post === 'string') replyText = roomChat.replyDelta(pending.baseline, post, pending.text);
+    // Stability-verified capture (v1.6.1): the detector can declare
+    // a finish one sample before the reply's last chunk lands, and a
+    // long mid-reply pause (thinking, tool call) can look finished
+    // while more text is still coming. So the feed is re-read until
+    // two consecutive samples are identical (lib/room-chat.js
+    // stableFeedText) before anything is extracted. If the feed
+    // never settles inside the window, the pending send is RE-ARMED
+    // and nothing is captured — the detector will fire again when
+    // the reply truly finishes, and a partial reply never enters
+    // the timeline.
+    const samples = [];
+    let stable = null;
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) {
+      const cur = await execInView(view, roomSend.buildFeedTextScript());
+      if (typeof cur === 'string') {
+        samples.push(cur);
+        stable = roomChat.stableFeedText(samples);
+        if (stable !== null) break;
+      }
+      await sleepMs(1500);
+    }
+    if (stable === null && samples.length) {
+      roomPending.set(id, { ...pending, ts: Date.now() });
+      return;
+    }
+    if (typeof stable === 'string') replyText = roomChat.replyDelta(pending.baseline, stable, pending.text);
   }
   if (!replyText) replyText = snippet || '';
   replyText = roomChat.capReplyText(replyText, 8000);
+  roomAnswering.delete(id);
+  roomUnread = roomChat.nextRoomUnread(roomUnread, activeId === 'room');
+  const replyId = roomEntryId('in');
   roomHistory = roomChat.appendEntry(roomHistory, roomChat.replyEntry({
-    id: roomEntryId('in'),
+    id: replyId,
     ts: Date.now(),
     accountId: id,
     accountName: acct.name,
@@ -624,6 +686,31 @@ async function captureRoomReply(id, snippet) {
   }));
   saveRoomHistory();
   sendState();
+  // Relay (v1.6.1, stage 2): a captured reply that @-mentions another
+  // account is forwarded to that account as a new room send from this
+  // one. Pure planning lives in lib/room-chat.js planRelay; this is
+  // only the wiring. A capped chain is marked closed on this reply
+  // entry and nothing further is sent from it.
+  const plan = roomChat.planRelay({
+    replyText,
+    accounts,
+    senderId: id,
+    round: pending.round,
+    chainId: pending.chainId,
+    replyId,
+  });
+  if (plan.action === 'relay') {
+    roomRelayFanout({
+      fromId: id, fromName: acct.name, text: replyText, plan, inReplyTo: replyId,
+    }).catch(() => {});
+  } else if (plan.action === 'capped') {
+    const entry = roomHistory.entries.find(e => e.id === replyId);
+    if (entry) {
+      roomHistory = roomChat.replaceEntry(roomHistory, roomChat.markChainClosed(entry));
+      saveRoomHistory();
+      sendState();
+    }
+  }
 }
 function sleepMs(ms) { return new Promise(r => setTimeout(r, ms)); }
 async function execInView(view, script) {
@@ -648,7 +735,7 @@ async function waitViewLoaded(view, timeoutMs) {
 // then expected and tracked in roomPending), or { status: 'failed',
 // reason } with a stable reason code the shell translates:
 // login | no-composer | busy | not-sent | prev-pending | error.
-async function roomSendToAccount(acct, text, outId) {
+async function roomSendToAccount(acct, text, outId, pendingExtra) {
   const id = acct.id;
   // One outstanding room message per account: a second send waits for
   // the first reply, so a reply can never be attributed to the wrong
@@ -713,7 +800,14 @@ async function roomSendToAccount(acct, text, outId) {
   if (!res || res.ok !== true) {
     return { status: 'failed', reason: res && res.reason === 'no-composer' ? 'no-composer' : 'not-sent' };
   }
-  roomPending.set(id, { outId, baseline, text, ts: Date.now() });
+  roomPending.set(id, {
+    outId,
+    baseline,
+    text,
+    ts: Date.now(),
+    round: pendingExtra && Number.isFinite(pendingExtra.round) ? pendingExtra.round : 0,
+    chainId: pendingExtra && pendingExtra.chainId ? String(pendingExtra.chainId) : null,
+  });
   return { status: 'sent' };
 }
 // One room send at a time, process-wide. Two overlapping fan-outs
@@ -736,13 +830,30 @@ async function roomSendMessage(text, selected) {
     });
     roomHistory = roomChat.appendEntry(roomHistory, entry);
     saveRoomHistory();
+    // Progress + cooperative cancel (v1.6.1): the room shows
+    // "done of total" while the fan-out runs; a cancel request stops
+    // the queue BETWEEN accounts — the send in flight finishes, the
+    // rest are marked 'cancelled' in one immutable update, and what
+    // already sent keeps its truthful status.
+    roomCancelRequested = false;
+    roomProgress = { done: 0, total: targets.ids.length };
     sendState();
     // Sequential fan-out, one account session at a time — parallel
     // composer automation across eight live views is exactly the kind
     // of burst this app avoids everywhere else too. Each send presents
     // its account's view (see roomSendToAccount); afterwards the view
     // the user was on — normally the room itself — is restored.
-    for (const tid of targets.ids) {
+    for (let i = 0; i < targets.ids.length; i++) {
+      if (roomCancelRequested) {
+        const now = roomHistory.entries.find(e => e.id === entry.id);
+        if (now) {
+          roomHistory = roomChat.replaceEntry(roomHistory, roomChat.markTargetsCancelled(now, targets.ids.slice(i)));
+          saveRoomHistory();
+          sendState();
+        }
+        break;
+      }
+      const tid = targets.ids[i];
       const acct = accounts.find(a => a.id === tid);
       let res;
       try {
@@ -750,11 +861,77 @@ async function roomSendMessage(text, selected) {
       } catch (_) {
         res = { status: 'failed', reason: 'error' };
       }
+      roomProgress = { done: i + 1, total: targets.ids.length };
       roomSetTargetStatus(entry.id, tid, res.status, res.reason || null);
     }
     return { ok: true, id: entry.id };
   } finally {
     roomSendInFlight = false;
+    roomProgress = null;
+    sendState();
+    if (prevActiveId && prevActiveId !== activeId) {
+      if (prevActiveId === 'room' || prevActiveId === 'home' || prevActiveId === 'settings'
+        || accounts.some(a => a.id === prevActiveId)) {
+        switchTo(prevActiveId);
+      }
+    }
+  }
+}
+// Relay fan-out (v1.6.1): forward one account's captured reply to the
+// accounts it mentioned, as a new room send attributed to that
+// account. Mirrors roomSendMessage's discipline exactly: the relay
+// entry is recorded BEFORE the fan-out, sends run sequentially under
+// the same single-flight guard (a relay waits for an Owner send — or
+// another relay — already in flight rather than fighting it over the
+// views), each target's pending carries the chain's round + chainId,
+// and the view the user was on is restored afterwards. If the slot
+// never frees, the reply simply stays in the timeline unrelayed.
+async function roomRelayFanout({ fromId, fromName, text, plan, inReplyTo }) {
+  const wait0 = Date.now();
+  while (roomSendInFlight && Date.now() - wait0 < 180000) await sleepMs(1000);
+  if (roomSendInFlight) return;
+  roomSendInFlight = true;
+  const prevActiveId = activeId;
+  try {
+    const entry = roomChat.relayEntry({
+      id: roomEntryId('out'), ts: Date.now(), text,
+      targetIds: plan.targetIds, accounts,
+      fromId, fromName, round: plan.round, chainId: plan.chainId, inReplyTo,
+    });
+    roomHistory = roomChat.appendEntry(roomHistory, entry);
+    saveRoomHistory();
+    // Same progress + cancel discipline as an Owner broadcast.
+    roomCancelRequested = false;
+    roomProgress = { done: 0, total: plan.targetIds.length };
+    sendState();
+    const wrapped = roomChat.relaySendText(text, fromName);
+    for (let i = 0; i < plan.targetIds.length; i++) {
+      if (roomCancelRequested) {
+        const now = roomHistory.entries.find(e => e.id === entry.id);
+        if (now) {
+          roomHistory = roomChat.replaceEntry(roomHistory, roomChat.markTargetsCancelled(now, plan.targetIds.slice(i)));
+          saveRoomHistory();
+          sendState();
+        }
+        break;
+      }
+      const tid = plan.targetIds[i];
+      const acct = accounts.find(a => a.id === tid);
+      let res;
+      try {
+        res = acct
+          ? await roomSendToAccount(acct, wrapped, entry.id, { round: plan.round, chainId: plan.chainId })
+          : { status: 'failed', reason: 'error' };
+      } catch (_) {
+        res = { status: 'failed', reason: 'error' };
+      }
+      roomProgress = { done: i + 1, total: plan.targetIds.length };
+      roomSetTargetStatus(entry.id, tid, res.status, res.reason || null);
+    }
+  } finally {
+    roomSendInFlight = false;
+    roomProgress = null;
+    sendState();
     if (prevActiveId && prevActiveId !== activeId) {
       if (prevActiveId === 'room' || prevActiveId === 'home' || prevActiveId === 'settings'
         || accounts.some(a => a.id === prevActiveId)) {
@@ -813,6 +990,7 @@ function switchTo(id) {
     // view matches them, so layout() hides every view. lastSessionId is
     // untouched — "Sesi akun" still returns to the most recent account.
     activeId = id;
+    if (id === 'room') roomUnread = 0; // opening the room reads it
     layout();
     sendState();
     return;
@@ -1365,6 +1543,50 @@ function maybeScreenshot() {
           } catch (_) {}
         }
       }
+      if (process.env.MUSE_MULTI_TEST_RELAY && accounts.length >= 2) {
+        // Field test for the stage-2 relay: send ONE room message to a
+        // single account (MUSE_MULTI_TEST_RELAY_FROM, default the
+        // first account) whose text instructs it to reply mentioning
+        // another account (MUSE_MULTI_TEST_RELAY_TO, default the
+        // second). The relay must then deliver to that account on its
+        // own and its reply must land in the same timeline. The
+        // instruction text deliberately contains no literal @mention
+        // of the target — an @name in the OUTGOING text would make
+        // resolveTargets send the first message straight to the
+        // target instead of the source account. Own lock file, same
+        // anti-double-fire discipline as the room test.
+        const lockPath = path.join(app.getPath('userData'), 'relay-test.lock');
+        let lockFresh = false;
+        try {
+          lockFresh = Date.now() - fs.statSync(lockPath).mtimeMs < 10 * 60 * 1000;
+        } catch (_) { /* no lock yet */ }
+        if (!lockFresh) {
+          try { fs.writeFileSync(lockPath, String(Date.now())); } catch (_) {}
+          const from = accounts.find(a => a.name === process.env.MUSE_MULTI_TEST_RELAY_FROM) || accounts[0];
+          const to = accounts.find(a => a.name === process.env.MUSE_MULTI_TEST_RELAY_TO && a.id !== from.id)
+            || accounts.find(a => a.id !== from.id);
+          switchTo('room');
+          await new Promise(r => setTimeout(r, 800));
+          const msg = process.env.MUSE_MULTI_TEST_RELAY_TEXT
+            || ('Tes relay ruang obrolan Muse Hub — balas HANYA dengan pola ini: kata "Siap," lalu nama akun '
+              + to.name + ' didahului tanda @, lalu kata "lanjutkan."');
+          const res = await roomSendMessage(msg, [from.id]);
+          const t0 = Date.now();
+          while (roomPending.size && Date.now() - t0 < 240000) {
+            await new Promise(r => setTimeout(r, 2000));
+          }
+          await new Promise(r => setTimeout(r, 1500));
+          try {
+            fs.writeFileSync(out + '.relay.json', JSON.stringify({
+              send: res,
+              from: from.name,
+              to: to.name,
+              pendingLeft: [...roomPending.keys()],
+              entries: roomHistory.entries.slice(-20),
+            }, null, 2));
+          } catch (_) {}
+        }
+      }
       if (process.env.MUSE_MULTI_TEST_LASTOPEN && accounts.length) {
         switchTo(accounts[0].id); // stamps lastOpenedAt on the first account
         await new Promise(r => setTimeout(r, 600));
@@ -1458,6 +1680,34 @@ app.whenReady().then(() => {
     payload && payload.text,
     payload && payload.selected
   ));
+  // Cooperative cancel of the in-flight room fan-out: the send already
+  // running finishes; the accounts not yet attempted are marked
+  // 'cancelled' by the fan-out loop itself.
+  ipcMain.handle('room:cancel', () => {
+    roomCancelRequested = true;
+    return true;
+  });
+  // Clear the whole room: native confirmation first (same pattern as
+  // account removal), then the timeline and room-history.json are
+  // emptied. Sends already delivered into account sessions are NOT
+  // touched — this clears the room's own record only.
+  ipcMain.handle('room:clear', async () => {
+    const res = await dialog.showMessageBox(win, {
+      type: 'warning',
+      buttons: [i18n.translate(lang, 'dlgCancel'), i18n.translate(lang, 'roomClearBtn')],
+      defaultId: 0,
+      cancelId: 0,
+      title: i18n.translate(lang, 'roomClearBtn'),
+      message: i18n.translate(lang, 'roomClearMsg'),
+      detail: i18n.translate(lang, 'roomClearDetail'),
+    });
+    if (res.response !== 1) return false;
+    roomHistory = roomChat.emptyHistory();
+    roomUnread = 0;
+    saveRoomHistory();
+    sendState();
+    return true;
+  });
   // External links from the settings page: https only, and only the
   // handful of hosts the shell itself names. Anything else is refused.
   ipcMain.handle('app:open-url', (_e, url) => {
