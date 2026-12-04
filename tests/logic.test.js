@@ -654,11 +654,11 @@ test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.10', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.11', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.5.10');
+  assert.equal(pkg.version, '1.5.11');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -666,7 +666,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.5.10 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.5.11 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -998,4 +998,16 @@ test('icon: main window is wired to the app icon assets', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.ok(main.includes("'assets', 'icon.ico'"), 'jendela memakai icon.ico di Windows');
   assert.ok(main.includes("'assets', 'icon.png'"), 'jendela memakai icon.png di platform lain');
+});
+
+test('icon: in-app surfaces show the cat icon, not the old lightning mark (v1.5.11)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(
+    html.includes('<div class="mark"><img src="assets/icon.png"'),
+    'mark di header sidebar memakai ikon kucing'
+  );
+  assert.ok(html.includes('about-brand'), 'panel Tentang di Pengaturan memakai ikon kucing');
+  assert.ok(!html.includes('4.5 13.5H11'), 'path SVG petir lama sudah tidak ada di shell');
 });
