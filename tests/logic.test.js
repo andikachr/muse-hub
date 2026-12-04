@@ -654,11 +654,11 @@ test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.7', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.8', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.5.7');
+  assert.equal(pkg.version, '1.5.8');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -666,7 +666,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.5.7 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.5.8 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -809,7 +809,7 @@ test('i18n + chip: shell loads the shared dictionary and renders the session tok
   assert.ok(html.includes('tokchip'), 'chip token ramping ada untuk kepala sesi');
 });
 
-// ---------- changelog (v1.5.7: Catatan Pembaruan di Pengaturan) ----------
+// ---------- changelog (v1.5.7: Catatan Pembaruan; v1.5.8: hanya yang berhasil) ----------
 
 const changelog = require('../lib/changelog');
 
@@ -823,10 +823,13 @@ test('changelog: entries are sorted newest first with unique versions', () => {
   }
 });
 
-test('changelog: covers every release from 1.5.0 through the current package version', () => {
+test('changelog: covers the shipped releases from 1.5.0 through the current package version', () => {
   const pkg = require('../package.json');
   const versions = changelog.ENTRIES.map(e => e.version);
-  for (const v of ['1.5.0', '1.5.1', '1.5.2', '1.5.3', '1.5.4', '1.5.5', '1.5.6', pkg.version]) {
+  // v1.5.1 is intentionally absent (Owner rule, v1.5.8): the update log
+  // lists only changes that shipped successfully, so a version number
+  // can be skipped without an entry.
+  for (const v of ['1.5.0', '1.5.2', '1.5.3', '1.5.4', '1.5.5', '1.5.6', '1.5.7', pkg.version]) {
     assert.ok(versions.includes(v), 'entri v' + v + ' wajib ada');
   }
   assert.equal(versions[0], pkg.version, 'entri teratas = versi paket saat ini');
@@ -847,14 +850,35 @@ test('changelog: every entry is bilingual with matching bullet counts', () => {
   }
 });
 
-test('changelog: history stays honest — v1.5.1 is kept and v1.5.3 carries the fix', () => {
-  const e151 = changelog.ENTRIES.find(e => e.version === '1.5.1');
+test('changelog: success-only rule — no v1.5.1 entry (Owner rule, v1.5.8)', () => {
+  const versions = changelog.ENTRIES.map(e => e.version);
+  assert.ok(!versions.includes('1.5.1'), 'v1.5.1 tidak boleh tampil di catatan pembaruan');
   const e153 = changelog.ENTRIES.find(e => e.version === '1.5.3');
-  assert.ok(e151, 'v1.5.1 tidak boleh dihapus dari sejarah');
-  assert.ok(e151.id.some(b => b.includes('1.5.3')), 'v1.5.1 ID menyebut digantikan v1.5.3');
-  assert.ok(e151.en.some(b => b.includes('1.5.3')), 'v1.5.1 EN menyebut digantikan v1.5.3');
+  assert.ok(e153, 'v1.5.3 tetap ada dengan keberhasilannya sendiri');
   assert.ok(e153.id.some(b => b.startsWith('Perbaikan:')), 'v1.5.3 ID punya butir Perbaikan:');
   assert.ok(e153.en.some(b => b.startsWith('Fix:')), 'v1.5.3 EN punya butir Fix:');
+});
+
+test('changelog: no failure-marking phrases anywhere in the entries (ID & EN)', () => {
+  // Owner rule (v1.5.8): the update log shows only what shipped
+  // successfully. These phrases mark a failed or insufficient attempt;
+  // the list is deliberately specific so neutral words stay allowed.
+  const bannedId = ['gagal', 'belum cukup', 'tidak cukup', 'digantikan', 'belum berhasil', 'tidak berhasil', 'terlewat'];
+  const bannedEn = ['failed', 'failure', 'did not', "didn't", 'not enough', 'was replaced', 'superseded', 'could still be missed'];
+  for (const e of changelog.ENTRIES) {
+    for (const b of e.id) {
+      const low = b.toLowerCase();
+      for (const w of bannedId) assert.ok(!low.includes(w), 'v' + e.version + ' ID memuat frasa gagal "' + w + '": ' + b);
+    }
+    for (const b of e.en) {
+      const low = b.toLowerCase();
+      for (const w of bannedEn) assert.ok(!low.includes(w), 'v' + e.version + ' EN memuat frasa gagal "' + w + '": ' + b);
+    }
+  }
+  // The panel's own intro copy follows the same rule.
+  const dict = require('../lib/i18n-dict');
+  for (const w of bannedId) assert.ok(!dict.id.logBody.toLowerCase().includes(w), 'logBody ID memuat frasa gagal "' + w + '"');
+  for (const w of bannedEn) assert.ok(!dict.en.logBody.toLowerCase().includes(w), 'logBody EN memuat frasa gagal "' + w + '"');
 });
 
 test('changelog: shell loads the data file and renders the panel from it', () => {
