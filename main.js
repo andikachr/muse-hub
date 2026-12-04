@@ -661,10 +661,19 @@ async function roomSendToAccount(acct, text, outId) {
     view = createView(acct); // loads in the background; layout() keeps it hidden
     await waitViewLoaded(view, 20000);
   }
+  // Present the account's view while sending. A view that has never
+  // been shown keeps muse.ai's chat UI unmaterialized — the Message
+  // textarea exists but is invisible, there is no send button and no
+  // chat feed, and fills into it go nowhere (proven by the 4 Dec
+  // field diagnosis: the same send script succeeds the moment the
+  // view is presented). roomSendMessage restores the room view when
+  // the fan-out is done.
+  if (activeId !== id) switchTo(id);
   const wc = view.webContents;
-  // Wait for a usable, idle composer: on the app origin, logged in (a
-  // login page has no composer), and not mid-reply (sending into an
-  // in-progress reply would scramble attribution).
+  // Wait for the REAL, idle composer: on the app origin, logged in (a
+  // login page has no composer), composer actually visible (the chat
+  // UI materialized), and not mid-reply (sending into an in-progress
+  // reply would scramble attribution).
   let probe = null;
   const deadline = Date.now() + 30000;
   for (;;) {
@@ -673,7 +682,7 @@ async function roomSendToAccount(acct, text, outId) {
     probe = await execInView(view, roomSend.buildComposerProbeScript());
     const snap = await execInView(view, SNAPSHOT_SCRIPT);
     const idle = !snap || snap.stopPresent !== true;
-    if (probe && probe.hasComposer && idle) break;
+    if (probe && probe.hasComposer && probe.composerVisible && idle) break;
     if (Date.now() > deadline) {
       return { status: 'failed', reason: probe && probe.hasComposer ? 'busy' : 'no-composer' };
     }
@@ -718,6 +727,7 @@ async function roomSendMessage(text, selected) {
   if (!clean) return { ok: false, reason: 'empty' };
   if (roomSendInFlight) return { ok: false, reason: 'busy' };
   roomSendInFlight = true;
+  const prevActiveId = activeId;
   try {
     const targets = roomChat.resolveTargets(clean, accounts, selected);
     if (!targets.ids.length) return { ok: false, reason: 'no-targets' };
@@ -729,7 +739,9 @@ async function roomSendMessage(text, selected) {
     sendState();
     // Sequential fan-out, one account session at a time — parallel
     // composer automation across eight live views is exactly the kind
-    // of burst this app avoids everywhere else too.
+    // of burst this app avoids everywhere else too. Each send presents
+    // its account's view (see roomSendToAccount); afterwards the view
+    // the user was on — normally the room itself — is restored.
     for (const tid of targets.ids) {
       const acct = accounts.find(a => a.id === tid);
       let res;
@@ -743,6 +755,12 @@ async function roomSendMessage(text, selected) {
     return { ok: true, id: entry.id };
   } finally {
     roomSendInFlight = false;
+    if (prevActiveId && prevActiveId !== activeId) {
+      if (prevActiveId === 'room' || prevActiveId === 'home' || prevActiveId === 'settings'
+        || accounts.some(a => a.id === prevActiveId)) {
+        switchTo(prevActiveId);
+      }
+    }
   }
 }
 
@@ -1218,6 +1236,101 @@ function maybeScreenshot() {
       if (process.env.MUSE_MULTI_TEST_ROOMPAGE) {
         switchTo('room');
         await new Promise(r => setTimeout(r, 900));
+      }
+      if (process.env.MUSE_MULTI_TEST_ROOMDIAG && accounts.length) {
+        // Diagnostic for the room send path: dump the live composer
+        // DOM of the first account, run the real send script once,
+        // then dump again — facts, not theories, when sends fail.
+        const acct = accounts[0];
+        let view = views.get(acct.id);
+        if (!view) {
+          view = createView(acct);
+          await waitViewLoaded(view, 20000);
+        }
+        switchTo(acct.id); // make the view VISIBLE, like a user opening the tab
+        await new Promise(r => setTimeout(r, 2000));
+        const dumpScript = `(function () {
+          function vis(el) { return !!(el && (el.offsetParent || el.getClientRects().length)); }
+          var tas = Array.prototype.map.call(document.querySelectorAll('textarea'), function (t) {
+            return { label: t.getAttribute('aria-label'), placeholder: t.getAttribute('placeholder'), visible: vis(t), prehydration: t.hasAttribute('data-hatch-composer-prehydration-input'), value: (t.value || '').slice(0, 60) };
+          });
+          var eds = Array.prototype.map.call(document.querySelectorAll('[contenteditable="true"]'), function (e) {
+            return { label: e.getAttribute('aria-label'), role: e.getAttribute('role'), visible: vis(e), text: (e.innerText || '').slice(0, 60) };
+          });
+          var btns = Array.prototype.map.call(document.querySelectorAll('button, [role="button"]'), function (b) {
+            return (b.getAttribute('aria-label') || '').trim();
+          }).filter(function (x) { return !!x; });
+          var feed = document.getElementById('hatch-chat-scroll');
+          var ta = null;
+          var all = document.querySelectorAll('textarea');
+          for (var i = 0; i < all.length; i++) { if ((all[i].getAttribute('aria-label') || '') === 'Message') { ta = all[i]; break; } }
+          var chain = '';
+          var node = ta;
+          for (var d = 0; d < 5 && node; d++) {
+            chain += '<' + node.tagName.toLowerCase() + (node.className && typeof node.className === 'string' ? ' class="' + node.className.slice(0, 60) + '"' : '') + (node.getAttribute && node.getAttribute('role') ? ' role="' + node.getAttribute('role') + '"' : '') + '>';
+            node = node.parentElement;
+          }
+          var taHtml = '';
+          var wrap = ta;
+          for (var w = 0; w < 3 && wrap && wrap.parentElement; w++) wrap = wrap.parentElement;
+          if (wrap) taHtml = (wrap.outerHTML || '').slice(0, 1500);
+          var clickables = Array.prototype.map.call(document.querySelectorAll('div, span, a'), function (e) {
+            var t = (e.innerText || '').trim();
+            if (!t || t.length > 40) return null;
+            if (!/message|chat|ask|tanya/i.test(t)) return null;
+            if (!vis(e)) return null;
+            return { tag: e.tagName, text: t.slice(0, 40), cls: (typeof e.className === 'string' ? e.className.slice(0, 50) : '') };
+          }).filter(function (x) { return !!x; }).slice(0, 12);
+          return { url: location.href, textareas: tas, editables: eds, buttons: btns.slice(0, 80), feedLen: feed ? (feed.innerText || '').length : -1, feedTail: feed ? (feed.innerText || '').slice(-300) : '', taChain: chain, taHtml: taHtml, clickables: clickables };
+        })()`;
+        let probe = null;
+        const dl = Date.now() + 30000;
+        for (;;) {
+          probe = await execInView(view, roomSend.buildComposerProbeScript());
+          if (probe && probe.hasComposer) break;
+          if (Date.now() > dl) break;
+          await new Promise(r => setTimeout(r, 700));
+        }
+        const before = await execInView(view, dumpScript);
+        // Poll for hydration: a composer that is no longer the
+        // prehydration placeholder (or a contenteditable, or the
+        // chat feed appearing) marks the real UI.
+        let hydrated = null;
+        const hl = Date.now() + 20000;
+        for (;;) {
+          const d = await execInView(view, dumpScript);
+          if (d) {
+            const real = (d.textareas || []).some(t => !t.prehydration) || (d.editables || []).length > 0 || d.feedLen >= 0;
+            if (real) { hydrated = d; break; }
+          }
+          if (Date.now() > hl) { hydrated = d; break; }
+          await new Promise(r => setTimeout(r, 2000));
+        }
+        // Experiment: click into the composer and its ancestors —
+        // the home page may open the real chat UI in response, like
+        // a user's click would.
+        await execInView(view, `(function () {
+          var all = document.querySelectorAll('textarea');
+          var ta = null;
+          for (var i = 0; i < all.length; i++) { if ((all[i].getAttribute('aria-label') || '') === 'Message') { ta = all[i]; break; } }
+          if (!ta) return { clicked: false };
+          var node = ta;
+          for (var d = 0; d < 4 && node; d++) {
+            try { node.click(); } catch (e) {}
+            node = node.parentElement;
+          }
+          try { ta.focus(); } catch (e) {}
+          return { clicked: true };
+        })()`);
+        await new Promise(r => setTimeout(r, 3500));
+        const afterClick = await execInView(view, dumpScript);
+        const sendRes = await execInView(view, roomSend.buildSendScript('Tes diagnostik ruang obrolan — abaikan pesan ini.'));
+        await new Promise(r => setTimeout(r, 3000));
+        const after = await execInView(view, dumpScript);
+        switchTo('room');
+        try {
+          fs.writeFileSync(out + '.diag.json', JSON.stringify({ account: acct.name, probe, sendRes, before, hydrated, afterClick, after }, null, 2));
+        } catch (_) {}
       }
       if (process.env.MUSE_MULTI_TEST_ROOM && accounts.length) {
         // Field test: send ONE clearly-a-test broadcast through the
