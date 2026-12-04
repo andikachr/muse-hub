@@ -1130,3 +1130,12 @@ test('room: wiring — main, preload, and shell carry the room', () => {
   assert.ok(html.includes('id="roomPage"'), 'shell punya halaman Ruang Obrolan');
   assert.ok(html.includes('id="navRoom"'), 'shell punya nav Ruang Obrolan');
 });
+
+test('room: capReplyText leaves short replies untouched and visibly caps long ones', () => {
+  assert.equal(roomChat.capReplyText('siap.', 8000), 'siap.');
+  const long = 'x'.repeat(9000);
+  const capped = roomChat.capReplyText(long, 8000);
+  assert.equal(capped.length, 8002);
+  assert.ok(capped.endsWith('\n\u2026'));
+  assert.equal(roomChat.capReplyText('', 8000), '');
+});

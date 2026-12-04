@@ -615,6 +615,7 @@ async function captureRoomReply(id, snippet) {
     } catch (_) { /* fall through to the detector snippet */ }
   }
   if (!replyText) replyText = snippet || '';
+  replyText = roomChat.capReplyText(replyText, 8000);
   roomHistory = roomChat.appendEntry(roomHistory, roomChat.replyEntry({
     id: roomEntryId('in'),
     ts: Date.now(),
@@ -671,8 +672,27 @@ async function roomSendToAccount(acct, text, outId) {
     }
     await sleepMs(700);
   }
-  const baselineRaw = await execInView(view, roomSend.buildFeedTextScript());
-  const baseline = typeof baselineRaw === 'string' ? baselineRaw : '';
+  // Wait for the feed itself to settle before taking the baseline: a
+  // freshly created (or freshly loaded) view is still painting the
+  // account's existing conversation, and a baseline taken mid-paint
+  // makes the reply diff swallow the whole history (proven in the
+  // first v1.6.0 field test, 4 Dec: captures of 10–20k chars of old
+  // conversation and welcome text instead of the actual replies).
+  let baseline = '';
+  {
+    let prev = null;
+    const feedDeadline = Date.now() + 15000;
+    for (;;) {
+      const cur = await execInView(view, roomSend.buildFeedTextScript());
+      if (typeof cur === 'string') {
+        if (cur === prev) { baseline = cur; break; }
+        prev = cur;
+        baseline = cur;
+      }
+      if (Date.now() > feedDeadline) break;
+      await sleepMs(1200);
+    }
+  }
   const res = await execInView(view, roomSend.buildSendScript(text));
   if (!res || res.ok !== true) {
     return { status: 'failed', reason: res && res.reason === 'no-composer' ? 'no-composer' : 'not-sent' };
@@ -680,31 +700,43 @@ async function roomSendToAccount(acct, text, outId) {
   roomPending.set(id, { outId, baseline, text, ts: Date.now() });
   return { status: 'sent' };
 }
+// One room send at a time, process-wide. Two overlapping fan-outs
+// would fight over the same account views and pendings (a second
+// broadcast fired during the first v1.6.0 field test, 4 Dec, from a
+// still-unidentified second invocation); the guard makes any repeat
+// invocation a clean no-op instead of a scrambled second send.
+let roomSendInFlight = false;
 async function roomSendMessage(text, selected) {
   const clean = String(text == null ? '' : text).trim();
   if (!clean) return { ok: false, reason: 'empty' };
-  const targets = roomChat.resolveTargets(clean, accounts, selected);
-  if (!targets.ids.length) return { ok: false, reason: 'no-targets' };
-  const entry = roomChat.outgoingEntry({
-    id: roomEntryId('out'), ts: Date.now(), text: clean, targetIds: targets.ids, accounts,
-  });
-  roomHistory = roomChat.appendEntry(roomHistory, entry);
-  saveRoomHistory();
-  sendState();
-  // Sequential fan-out, one account session at a time — parallel
-  // composer automation across eight live views is exactly the kind of
-  // burst this app avoids everywhere else too.
-  for (const tid of targets.ids) {
-    const acct = accounts.find(a => a.id === tid);
-    let res;
-    try {
-      res = acct ? await roomSendToAccount(acct, clean, entry.id) : { status: 'failed', reason: 'error' };
-    } catch (_) {
-      res = { status: 'failed', reason: 'error' };
+  if (roomSendInFlight) return { ok: false, reason: 'busy' };
+  roomSendInFlight = true;
+  try {
+    const targets = roomChat.resolveTargets(clean, accounts, selected);
+    if (!targets.ids.length) return { ok: false, reason: 'no-targets' };
+    const entry = roomChat.outgoingEntry({
+      id: roomEntryId('out'), ts: Date.now(), text: clean, targetIds: targets.ids, accounts,
+    });
+    roomHistory = roomChat.appendEntry(roomHistory, entry);
+    saveRoomHistory();
+    sendState();
+    // Sequential fan-out, one account session at a time — parallel
+    // composer automation across eight live views is exactly the kind
+    // of burst this app avoids everywhere else too.
+    for (const tid of targets.ids) {
+      const acct = accounts.find(a => a.id === tid);
+      let res;
+      try {
+        res = acct ? await roomSendToAccount(acct, clean, entry.id) : { status: 'failed', reason: 'error' };
+      } catch (_) {
+        res = { status: 'failed', reason: 'error' };
+      }
+      roomSetTargetStatus(entry.id, tid, res.status, res.reason || null);
     }
-    roomSetTargetStatus(entry.id, tid, res.status, res.reason || null);
+    return { ok: true, id: entry.id };
+  } finally {
+    roomSendInFlight = false;
   }
-  return { ok: true, id: entry.id };
 }
 
 function createView(acct) {
@@ -1176,23 +1208,34 @@ function maybeScreenshot() {
         // Field test: send ONE clearly-a-test broadcast through the
         // real room path, then wait for the accounts' replies to be
         // captured back into the room timeline. The generic capture
-        // below then photographs the room page itself.
-        switchTo('room');
-        await new Promise(r => setTimeout(r, 800));
-        const msg = process.env.MUSE_MULTI_TEST_ROOM_TEXT || 'Tes ruang obrolan Muse Hub — balas singkat: siap.';
-        const res = await roomSendMessage(msg, null);
-        const t0 = Date.now();
-        while (roomPending.size && Date.now() - t0 < 180000) {
-          await new Promise(r => setTimeout(r, 2000));
-        }
-        await new Promise(r => setTimeout(r, 1200));
+        // below then photographs the room page itself. A fresh lock
+        // file in userData makes any second app instance skip the
+        // test send entirely (the first field run, 4 Dec, saw the
+        // broadcast fire twice).
+        const lockPath = path.join(app.getPath('userData'), 'room-test.lock');
+        let lockFresh = false;
         try {
-          fs.writeFileSync(out + '.room.json', JSON.stringify({
-            send: res,
-            pendingLeft: [...roomPending.keys()],
-            entries: roomHistory.entries.slice(-16),
-          }, null, 2));
-        } catch (_) {}
+          lockFresh = Date.now() - fs.statSync(lockPath).mtimeMs < 10 * 60 * 1000;
+        } catch (_) { /* no lock yet */ }
+        if (!lockFresh) {
+          try { fs.writeFileSync(lockPath, String(Date.now())); } catch (_) {}
+          switchTo('room');
+          await new Promise(r => setTimeout(r, 800));
+          const msg = process.env.MUSE_MULTI_TEST_ROOM_TEXT || 'Tes ruang obrolan Muse Hub — balas singkat: siap.';
+          const res = await roomSendMessage(msg, null);
+          const t0 = Date.now();
+          while (roomPending.size && Date.now() - t0 < 180000) {
+            await new Promise(r => setTimeout(r, 2000));
+          }
+          await new Promise(r => setTimeout(r, 1200));
+          try {
+            fs.writeFileSync(out + '.room.json', JSON.stringify({
+              send: res,
+              pendingLeft: [...roomPending.keys()],
+              entries: roomHistory.entries.slice(-16),
+            }, null, 2));
+          } catch (_) {}
+        }
       }
       if (process.env.MUSE_MULTI_TEST_LASTOPEN && accounts.length) {
         switchTo(accounts[0].id); // stamps lastOpenedAt on the first account
