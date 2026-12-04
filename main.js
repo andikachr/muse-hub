@@ -634,7 +634,7 @@ async function execInView(view, script) {
   try {
     return await Promise.race([
       view.webContents.executeJavaScript(script),
-      new Promise(r => setTimeout(() => r(null), 12000)),
+      new Promise(r => setTimeout(() => r(null), 20000)),
     ]);
   } catch (_) { return null; }
 }
