@@ -609,10 +609,8 @@ async function captureRoomReply(id, snippet) {
   let replyText = '';
   const view = views.get(id);
   if (view && !view.webContents.isDestroyed()) {
-    try {
-      const post = await view.webContents.executeJavaScript(roomSend.buildFeedTextScript());
-      if (typeof post === 'string') replyText = roomChat.replyDelta(pending.baseline, post, pending.text);
-    } catch (_) { /* fall through to the detector snippet */ }
+    const post = await execInView(view, roomSend.buildFeedTextScript());
+    if (typeof post === 'string') replyText = roomChat.replyDelta(pending.baseline, post, pending.text);
   }
   if (!replyText) replyText = snippet || '';
   replyText = roomChat.capReplyText(replyText, 8000);
@@ -629,7 +627,16 @@ async function captureRoomReply(id, snippet) {
 }
 function sleepMs(ms) { return new Promise(r => setTimeout(r, ms)); }
 async function execInView(view, script) {
-  try { return await view.webContents.executeJavaScript(script); } catch (_) { return null; }
+  // executeJavaScript can stall indefinitely on a page that is
+  // navigating or whose renderer is wedged; every room-path call goes
+  // through this timeout so a single stuck page can never freeze the
+  // whole fan-out.
+  try {
+    return await Promise.race([
+      view.webContents.executeJavaScript(script),
+      new Promise(r => setTimeout(() => r(null), 12000)),
+    ]);
+  } catch (_) { return null; }
 }
 async function waitViewLoaded(view, timeoutMs) {
   const wc = view.webContents;
@@ -1107,11 +1114,19 @@ function createWindow() {
 // Test hook: when MUSE_MULTI_SHOT is set, capture the shell (and the active
 // view, if one is open) to PNG files, then quit. Used only for verification.
 let shotDone = false;
+let grabStarted = false;
 function maybeScreenshot() {
   const out = process.env.MUSE_MULTI_SHOT;
   if (!out || shotDone) return;
   shotDone = true;
   const grab = async () => {
+    // grab is scheduled twice (3s + a 30s hard fallback for slow shell
+    // loads). Visual hooks are idempotent, but the room field test
+    // SENDS a real message: a second grab must never re-run it, and
+    // must never app.quit() from under a still-running first grab
+    // (exactly what the 30s fallback did in field runs 1–2, 4 Dec).
+    if (grabStarted) return;
+    grabStarted = true;
     try {
       if (process.env.MUSE_MULTI_TEST_COLOR && accounts.length) {
         setColor(accounts[0].id, process.env.MUSE_MULTI_TEST_COLOR);
