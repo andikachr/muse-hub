@@ -654,11 +654,11 @@ test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.9', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.10', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.5.9');
+  assert.equal(pkg.version, '1.5.10');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -666,7 +666,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.5.9 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.5.10 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -964,4 +964,38 @@ test('sidebar-token: shell renders the sidebar bar from the shared model + dict'
   const dict = require('../lib/i18n-dict');
   assert.equal(dict.id.tokenSideEmpty, 'Token belum dimuat');
   assert.equal(dict.en.tokenSideEmpty, 'Token not loaded yet');
+});
+
+// ---------- app icon (v1.5.10: ikon kucing melingkar di ubin biru) ----------
+
+test('icon: assets/icon.ico carries the full Windows size ladder', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const buf = fs.readFileSync(path.join(__dirname, '..', 'assets', 'icon.ico'));
+  assert.equal(buf.readUInt16LE(0), 0, 'reserved harus 0');
+  assert.equal(buf.readUInt16LE(2), 1, 'type harus 1 (ikon)');
+  const count = buf.readUInt16LE(4);
+  const sizes = [];
+  for (let i = 0; i < count; i++) {
+    const w = buf[6 + i * 16];
+    sizes.push(w === 0 ? 256 : w);
+  }
+  assert.deepEqual(sizes.sort((a, b) => a - b), [16, 20, 24, 32, 40, 48, 64, 128, 256]);
+});
+
+test('icon: assets/icon.png is the 1024 master', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const buf = fs.readFileSync(path.join(__dirname, '..', 'assets', 'icon.png'));
+  assert.equal(buf.subarray(1, 4).toString('ascii'), 'PNG');
+  assert.equal(buf.readUInt32BE(16), 1024, 'lebar master 1024');
+  assert.equal(buf.readUInt32BE(20), 1024, 'tinggi master 1024');
+});
+
+test('icon: main window is wired to the app icon assets', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(main.includes("'assets', 'icon.ico'"), 'jendela memakai icon.ico di Windows');
+  assert.ok(main.includes("'assets', 'icon.png'"), 'jendela memakai icon.png di platform lain');
 });

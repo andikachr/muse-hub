@@ -873,6 +873,12 @@ function createWindow() {
     minWidth: 800, // sidebar 236 + info panel 264 + a usable session view
     minHeight: 560,
     title: 'Muse Hub',
+    // App icon (v1.5.10): curled-cat mark on a blue tile. Windows takes the
+    // multi-size .ico (16-256, small sizes use the simplified cut); other
+    // platforms take the 1024 PNG master.
+    icon: process.platform === 'win32'
+      ? path.join(__dirname, 'assets', 'icon.ico')
+      : path.join(__dirname, 'assets', 'icon.png'),
     backgroundColor: themeSource.windowBackgroundFor(darkMode),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
