@@ -654,11 +654,11 @@ test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.6.1', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.6.2', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.6.1');
+  assert.equal(pkg.version, '1.6.2');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -666,7 +666,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.6.1 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.6.2 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -1351,4 +1351,46 @@ test('room UI: group-chat look — no target picker, header shows the member cou
   assert.ok(!html.includes('roomSel'), 'state pemilih target sudah tidak ada di shell');
   assert.ok(html.includes('id="roomMembers"'), 'header ruang menampilkan jumlah anggota');
   assert.ok(html.includes('sendRoom(text, null)'), 'pengiriman selalu dari teks saja (mention/broadcast)');
+});
+
+// ---------- v1.6.2: hidden scrollbars, settings copy, no-glitch room sends ----------
+
+test('v1.6.2: the shell hides every scrollbar but keeps scrolling', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('scrollbar-width:none'), 'shell memakai scrollbar-width:none');
+  assert.ok(html.includes('::-webkit-scrollbar'), 'shell menyembunyikan scrollbar webkit');
+  assert.ok(html.includes('display:none'), 'aturan scrollbar webkit menyembunyikan tampilan');
+});
+
+test('v1.6.2: account views get the same hidden-scrollbar CSS injected', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(main.includes('insertCSS'), 'main menyuntikkan CSS ke view akun');
+  assert.ok(main.includes('HIDE_SCROLLBAR_CSS'), 'CSS sembunyi-scrollbar punya konstanta sendiri');
+});
+
+test('v1.6.2: non-active account views stay parked visible, never hidden', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(main.includes('parkedBoundsFor'), 'layout memakai batas parkir untuk view non-aktif');
+  const layoutSeg = main.slice(main.indexOf('function layout()'), main.indexOf('// Reply detection'));
+  assert.ok(layoutSeg.includes('parkedBoundsFor'), 'layout() memarkir view non-aktif');
+  assert.ok(!layoutSeg.includes('setVisible(id === activeId)'), 'logika sembunyi-total lama sudah tidak ada');
+});
+
+test('v1.6.2: room sends never present an account view', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const sendSeg = main.slice(main.indexOf('async function roomSendToAccount'), main.indexOf('// One room send at a time'));
+  assert.ok(sendSeg.length > 100, 'segmen kirim per akun ditemukan');
+  assert.ok(!sendSeg.includes('switchTo('), 'roomSendToAccount tidak menampilkan view akun');
+  const fanSeg = main.slice(main.indexOf('async function roomSendMessage'), main.indexOf('function createView'));
+  assert.ok(fanSeg.length > 100, 'segmen fan-out ditemukan');
+  assert.ok(!fanSeg.includes('switchTo('), 'fan-out broadcast/relay tidak berpindah pandangan');
+  assert.ok(!fanSeg.includes('prevActiveId'), 'blok pulihkan-pandangan sudah dihapus');
 });

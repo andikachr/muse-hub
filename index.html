@@ -23,6 +23,10 @@
     --shadow:0 1px 3px rgba(0,0,0,.35);
   }
   * { box-sizing:border-box; margin:0; padding:0; }
+  /* Scrollbar tidak ditampilkan di seluruh shell (perintah Owner, v1.6.2).
+     Menggulir tetap jalan lewat roda mouse, trackpad, dan keyboard. */
+  * { scrollbar-width:none; }
+  *::-webkit-scrollbar { width:0; height:0; display:none; }
   html, body { height:100%; }
   body {
     font-family:"Segoe UI", system-ui, -apple-system, sans-serif;
@@ -289,7 +293,7 @@
       <div class="mode"><span>&#9790;</span> <span data-i18n="darkMode">Mode gelap</span>
         <button class="switch" id="darkSwitch" aria-label="Ganti mode gelap/terang"></button>
       </div>
-      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.6.1</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
+      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.6.2</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
     </div>
   </aside>
 
@@ -327,18 +331,18 @@
           <button class="btn small" id="updCheckBtn" data-i18n="checkUpdate">Periksa update</button>
           <span id="updateStatus"></span>
         </div>
-        <div class="footer">Muse Hub v1.6.1 &middot; &copy; 2026 Pican Dev by GegeVision</div>
+        <div class="footer">Muse Hub v1.6.2 &middot; &copy; 2026 Pican Dev by GegeVision</div>
       </section>
 
       <!-- ===== PENGATURAN ===== -->
       <section id="settingsPage">
         <h1 data-i18n="settingsTitle">Pengaturan</h1>
-        <p class="subnote" data-i18n="settingsSubnote">Pembaruan aplikasi, catatan pembaruan, data &amp; sesi, pintasan keyboard, akun sosial pengembang, dan kode sumber Muse Hub.</p>
+        <p class="subnote" data-i18n="settingsSubnote">Cek pembaruan, baca catatan perubahannya, dan atur hal-hal lain soal Muse Hub di halaman ini.</p>
 
         <div class="panel">
           <h2 data-i18n="updTitle">Pembaruan</h2>
           <p id="setUpdVer">Versi terpasang: </p>
-          <p data-i18n="updBody">Versi terbaru Muse Hub diterbitkan di halaman rilis GitHub. Tekan tombol di bawah buat memeriksa apakah sudah ada versi yang lebih baru dari yang terpasang. Kalau ada, unduh dan pasang sendiri dari halaman rilisnya &mdash; Muse Hub tidak pernah memasang pembaruan secara otomatis.</p>
+          <p data-i18n="updBody">Tombol di bawah memeriksa halaman rilis Muse Hub di GitHub. Kalau ada versi yang lebih baru dari yang terpasang, kamu unduh dan pasang sendiri dari sana. Muse Hub tidak memasang pembaruan otomatis.</p>
           <div class="socrow">
             <button class="btn small" id="setUpdBtn" data-i18n="updCheckBtn">Cek pembaruan</button>
             <span id="setUpdStatus"></span>
@@ -352,7 +356,7 @@
 
         <div class="panel" id="logPanel">
           <h2 data-i18n="logTitle">Catatan Pembaruan</h2>
-          <p data-i18n="logBody">Riwayat perubahan Muse Hub dari versi ke versi — hanya perubahan yang berhasil dirilis yang dicatat di sini. Versi yang terpasang di PC ini ditandai &ldquo;Versi kamu&rdquo;.</p>
+          <p data-i18n="logBody">Catatan perubahan Muse Hub dari versi ke versi. Di sini hanya dicatat perubahan yang berhasil dirilis. Versi yang terpasang di PC ini ditandai &ldquo;Versi kamu&rdquo;.</p>
           <div id="changelogList"></div>
         </div>
 
@@ -360,13 +364,13 @@
           <div class="about-brand"><img src="assets/icon.png" alt=""><h2>Muse Hub</h2></div>
           <p id="devVersion">Versi </p>
           <p data-i18n="devBy">Dikembangkan oleh Pican Dev — Gege Vision</p>
-          <p data-i18n="devAbout">Muse Hub adalah aplikasi desktop penampung banyak akun Muse. Tiap akun punya sesi login sendiri yang tersimpan lokal di PC ini dan terpisah satu sama lain, jadi kamu bisa berpindah akun tanpa keluar-masuk berulang kali.</p>
+          <p data-i18n="devAbout">Muse Hub menampung banyak akun Muse dalam satu aplikasi desktop. Tiap akun masuk dengan sesinya sendiri, tersimpan lokal di PC ini dan terpisah dari akun lain, jadi berpindah akun tidak perlu keluar-masuk berulang kali.</p>
           <p data-i18n="devPrivate">Aplikasi pribadi, bukan produk resmi Meta.</p>
         </div>
 
         <div class="panel">
           <h2 data-i18n="langTitle">Bahasa</h2>
-          <p data-i18n="langBody">Bahasa antarmuka aplikasi. Pilihanmu tersimpan dan langsung dipakai — tidak perlu mulai ulang aplikasi.</p>
+          <p data-i18n="langBody">Bahasa tampilan aplikasi. Begitu dipilih, bahasa langsung berganti dan pilihanmu tersimpan. Tidak perlu mulai ulang.</p>
           <div class="socrow">
             <button class="btn small" id="langIdBtn">Bahasa Indonesia</button>
             <button class="btn small" id="langEnBtn">English</button>
@@ -376,23 +380,23 @@
         <div class="panel">
           <h2 data-i18n="dataTitle">Data &amp; Sesi</h2>
           <p data-i18n-html="dataBody1">Semua data Muse Hub tersimpan lokal di PC ini, di folder <b>%APPDATA%\muse-multi</b>. Isinya daftar akun, sesi login tiap akun, cache kuota token, dan preferensi tampilan.</p>
-          <p data-i18n="dataBody2">Tiap akun punya sesi sendiri yang terpisah, jadi akun yang satu tidak membaca sesi akun yang lain. Login selalu terjadi di halaman Muse langsung &mdash; Muse Hub tidak pernah melihat, meminta, atau menyimpan kata sandimu.</p>
+          <p data-i18n="dataBody2">Sesi tiap akun terpisah, jadi satu akun tidak bisa membaca sesi akun lain. Login selalu terjadi di halaman Muse langsung. Muse Hub tidak pernah melihat, meminta, atau menyimpan kata sandimu.</p>
         </div>
 
         <div class="panel">
           <h2 data-i18n="keysTitle">Pintasan Keyboard</h2>
           <div class="keys">
-            <div class="krow"><span class="k"><kbd>Ctrl+1</kbd> &ndash; <kbd>Ctrl+9</kbd></span><span data-i18n="keysAccount">Buka akun ke-1 sampai ke-9, mengikuti urutan akun di sidebar.</span></div>
-            <div class="krow"><span class="k"><kbd>Ctrl+Tab</kbd></span><span data-i18n="keysNext">Pindah ke tab berikutnya (Beranda, lalu akun-akun).</span></div>
+            <div class="krow"><span class="k"><kbd>Ctrl+1</kbd> &ndash; <kbd>Ctrl+9</kbd></span><span data-i18n="keysAccount">Membuka akun ke-1 sampai ke-9, sesuai urutan di sidebar.</span></div>
+            <div class="krow"><span class="k"><kbd>Ctrl+Tab</kbd></span><span data-i18n="keysNext">Pindah ke tab berikutnya: Beranda, lalu akun-akun.</span></div>
             <div class="krow"><span class="k"><kbd>Ctrl+Shift+Tab</kbd></span><span data-i18n="keysPrev">Pindah ke tab sebelumnya.</span></div>
-            <div class="krow"><span class="k"><kbd>Ctrl+T</kbd></span><span data-i18n="keysAdd">Tambah akun baru.</span></div>
-            <div class="krow"><span class="k"><kbd>Enter</kbd> / <kbd>Esc</kbd></span><span data-i18n="keysRename">Saat mengganti nama akun: Enter menyimpan nama baru, Esc membatalkan.</span></div>
+            <div class="krow"><span class="k"><kbd>Ctrl+T</kbd></span><span data-i18n="keysAdd">Menambah akun baru.</span></div>
+            <div class="krow"><span class="k"><kbd>Enter</kbd> / <kbd>Esc</kbd></span><span data-i18n="keysRename">Saat mengganti nama akun, Enter menyimpan nama baru dan Esc membatalkan.</span></div>
           </div>
         </div>
 
         <div class="panel">
           <h2 data-i18n="socTitle">Sosial Media</h2>
-          <p data-i18n="socBody">Ikuti pengembangnya di media sosial. Kabar versi baru, cerita selama Muse Hub dibuat, dan rencana ke depan biasanya dibagikan lewat akun-akun ini. Ada masukan atau nemu bug? Menyapa lewat sini juga boleh.</p>
+          <p data-i18n="socBody">Pengembang Muse Hub bisa diikuti lewat akun-akun di bawah ini. Kabar versi baru dan cerita di balik pembuatannya biasanya dibagikan di sana. Masukan atau laporan bug juga boleh disampaikan lewat sini.</p>
           <div class="socrow">
             <button class="btn small socbtn" data-url="https://instagram.com/indikichristiiwin">Instagram</button>
             <button class="btn small socbtn" data-url="https://www.threads.com/@indikichristiiwin">Threads</button>
@@ -402,7 +406,7 @@
 
         <div class="panel">
           <h2 data-i18n="srcTitle">Kode Sumber</h2>
-          <p data-i18n="srcBody">Kode sumber Muse Hub terbuka dan bisa dibaca siapa saja di GitHub. Versi terbaru buat diunduh dan catatan perubahan tiap rilis juga diterbitkan di sana.</p>
+          <p data-i18n="srcBody">Kode sumber Muse Hub terbuka di GitHub dan bisa dibaca siapa saja. Unduhan versi terbaru dan catatan perubahan tiap rilis diterbitkan di sana.</p>
           <div class="socrow">
             <button class="btn small" id="githubBtn" disabled>GitHub — segera</button>
             <button class="btn small" id="srcReleasesBtn" data-i18n="srcReleases">Rilis &amp; unduhan</button>

@@ -453,14 +453,31 @@ function sendState() {
   if (win && !win.isDestroyed()) win.webContents.send('state', publicState());
   refreshBadge();
 }
+// Parked placement for a non-active account view (v1.6.2): the view
+// stays VISIBLE at its full content size, shifted down so only its
+// top row (1px) lands on the window's last row. Chromium keeps such
+// a view fully alive — document.visibilityState reads 'visible' and
+// requestAnimationFrame runs (VM probe on Electron 33.2: ~142 frames
+// in 2.5s parked, versus 0 for a setVisible(false) view or one moved
+// fully outside the window, both of which read 'hidden') — so the
+// muse.ai chat UI materializes and keeps updating in the background
+// while the user never sees the account page. Room sends rely on
+// this: since v1.6.2 they never present the account's view at all.
+function parkedBoundsFor(width, height, w, h) {
+  return { x: SIDE_W, y: Math.max(VIEW_TOP, height - 1), width: w, height: h };
+}
 function layout() {
   if (!win || win.isDestroyed()) return;
   const { width, height } = win.getContentBounds();
   const w = Math.max(0, width - SIDE_W - INFO_W);
   const h = Math.max(0, height - VIEW_TOP);
   for (const [id, view] of views) {
-    view.setBounds({ x: SIDE_W, y: VIEW_TOP, width: w, height: h });
-    view.setVisible(id === activeId);
+    if (id === activeId) {
+      view.setBounds({ x: SIDE_W, y: VIEW_TOP, width: w, height: h });
+    } else {
+      view.setBounds(parkedBoundsFor(width, height, w, h));
+    }
+    view.setVisible(true);
   }
 }
 // Reply detection is sampled from the main process, not from inside the
@@ -745,17 +762,19 @@ async function roomSendToAccount(acct, text, outId, pendingExtra) {
   if (roomPending.has(id)) return { status: 'failed', reason: 'prev-pending' };
   let view = views.get(id);
   if (!view) {
-    view = createView(acct); // loads in the background; layout() keeps it hidden
+    view = createView(acct); // loads parked in the background (see layout())
     await waitViewLoaded(view, 20000);
   }
-  // Present the account's view while sending. A view that has never
-  // been shown keeps muse.ai's chat UI unmaterialized — the Message
-  // textarea exists but is invisible, there is no send button and no
-  // chat feed, and fills into it go nowhere (proven by the 4 Dec
-  // field diagnosis: the same send script succeeds the moment the
-  // view is presented). roomSendMessage restores the room view when
-  // the fan-out is done.
-  if (activeId !== id) switchTo(id);
+  // The view is NEVER presented for a room send (v1.6.2). Until
+  // v1.6.1 this presented the account's view, because a view that
+  // had never been shown kept muse.ai's chat UI unmaterialized (the
+  // pre-hydration textarea, no feed, no send button — 4 Dec field
+  // diagnosis). Parked views (layout()) stay Chromium-visible at a
+  // 1px strip, so the page materializes and stays live in the
+  // background: the probe below simply waits for the real composer
+  // exactly as it did while the view was on screen, and the user's
+  // current view — normally the room itself — never leaves the
+  // screen during a send.
   const wc = view.webContents;
   // Wait for the REAL, idle composer: on the app origin, logged in (a
   // login page has no composer), composer actually visible (the chat
@@ -821,7 +840,6 @@ async function roomSendMessage(text, selected) {
   if (!clean) return { ok: false, reason: 'empty' };
   if (roomSendInFlight) return { ok: false, reason: 'busy' };
   roomSendInFlight = true;
-  const prevActiveId = activeId;
   try {
     const targets = roomChat.resolveTargets(clean, accounts, selected);
     if (!targets.ids.length) return { ok: false, reason: 'no-targets' };
@@ -840,9 +858,9 @@ async function roomSendMessage(text, selected) {
     sendState();
     // Sequential fan-out, one account session at a time — parallel
     // composer automation across eight live views is exactly the kind
-    // of burst this app avoids everywhere else too. Each send presents
-    // its account's view (see roomSendToAccount); afterwards the view
-    // the user was on — normally the room itself — is restored.
+    // of burst this app avoids everywhere else too. Sends run against
+    // the accounts' parked background views (see roomSendToAccount);
+    // the view on screen is never touched.
     for (let i = 0; i < targets.ids.length; i++) {
       if (roomCancelRequested) {
         const now = roomHistory.entries.find(e => e.id === entry.id);
@@ -869,12 +887,6 @@ async function roomSendMessage(text, selected) {
     roomSendInFlight = false;
     roomProgress = null;
     sendState();
-    if (prevActiveId && prevActiveId !== activeId) {
-      if (prevActiveId === 'room' || prevActiveId === 'home' || prevActiveId === 'settings'
-        || accounts.some(a => a.id === prevActiveId)) {
-        switchTo(prevActiveId);
-      }
-    }
   }
 }
 // Relay fan-out (v1.6.1): forward one account's captured reply to the
@@ -884,14 +896,14 @@ async function roomSendMessage(text, selected) {
 // the same single-flight guard (a relay waits for an Owner send — or
 // another relay — already in flight rather than fighting it over the
 // views), each target's pending carries the chain's round + chainId,
-// and the view the user was on is restored afterwards. If the slot
-// never frees, the reply simply stays in the timeline unrelayed.
+// and sends run against the parked background views, so the view on
+// screen is never touched. If the slot never frees, the reply simply
+// stays in the timeline unrelayed.
 async function roomRelayFanout({ fromId, fromName, text, plan, inReplyTo }) {
   const wait0 = Date.now();
   while (roomSendInFlight && Date.now() - wait0 < 180000) await sleepMs(1000);
   if (roomSendInFlight) return;
   roomSendInFlight = true;
-  const prevActiveId = activeId;
   try {
     const entry = roomChat.relayEntry({
       id: roomEntryId('out'), ts: Date.now(), text,
@@ -932,13 +944,27 @@ async function roomRelayFanout({ fromId, fromName, text, plan, inReplyTo }) {
     roomSendInFlight = false;
     roomProgress = null;
     sendState();
-    if (prevActiveId && prevActiveId !== activeId) {
-      if (prevActiveId === 'room' || prevActiveId === 'home' || prevActiveId === 'settings'
-        || accounts.some(a => a.id === prevActiveId)) {
-        switchTo(prevActiveId);
-      }
-    }
   }
+}
+
+// Scrollbars are never shown anywhere in Muse Hub (Owner, v1.6.2).
+// The shell hides its own through the global CSS in index.html; an
+// account's muse.ai page gets the same treatment with this CSS
+// injected into its view. Scrolling itself is untouched — wheel,
+// trackpad, and keyboard all keep working, there is just no bar.
+const HIDE_SCROLLBAR_CSS = '::-webkit-scrollbar{width:0!important;height:0!important;display:none!important}*{scrollbar-width:none!important}';
+const viewCssKeys = new Map(); // webContents id -> insertCSS key
+function injectViewCss(view) {
+  const wc = view.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  const prev = viewCssKeys.get(wc.id);
+  if (prev) {
+    viewCssKeys.delete(wc.id);
+    try { wc.removeInsertedCSS(prev); } catch (_) { /* page already gone */ }
+  }
+  wc.insertCSS(HIDE_SCROLLBAR_CSS)
+    .then(key => { if (!wc.isDestroyed()) viewCssKeys.set(wc.id, key); })
+    .catch(() => { /* a page mid-navigation rejects; the next load retries */ });
 }
 
 function createView(acct) {
@@ -979,9 +1005,16 @@ function createView(acct) {
   };
   view.webContents.on('did-navigate', trackUrl(true));
   view.webContents.on('did-navigate-in-page', trackUrl(false));
+  // Re-assert the hidden-scrollbar CSS on every full load: inserted
+  // CSS does not survive a cross-document navigation.
+  view.webContents.on('did-finish-load', () => injectViewCss(view));
   win.contentView.addChildView(view);
   views.set(acct.id, view);
   view.webContents.loadURL(HOME_URL);
+  // Place the view right away: layout() parks it (visible, 1px strip)
+  // so its page materializes in the background from the first moment
+  // instead of waiting for the user to open the tab once.
+  layout();
   return view;
 }
 function switchTo(id) {
@@ -1028,7 +1061,7 @@ function loadAllAccounts() {
   let loaded = 0;
   for (const acct of accounts) {
     if (!views.has(acct.id)) {
-      createView(acct); // loads the page in the background; layout() keeps it hidden
+      createView(acct); // loads the page parked in the background (see layout())
       loaded++;
     }
   }
