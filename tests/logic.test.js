@@ -654,11 +654,11 @@ test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.8', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.5.9', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.5.8');
+  assert.equal(pkg.version, '1.5.9');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -666,7 +666,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.5.8 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.5.9 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -890,4 +890,78 @@ test('changelog: shell loads the data file and renders the panel from it', () =>
   assert.ok(html.includes('id="changelogList"'), 'wadah daftar changelog ada');
   assert.ok(html.includes('id="setLogBtn"'), 'tautan dari panel Pembaruan ada');
   assert.ok(html.includes('MUSE_CHANGELOG'), 'renderer membaca data changelog bersama');
+});
+
+// ---------- sidebar token bar (v1.5.9: bar kuota kecil di daftar akun sidebar) ----------
+
+const sidebarToken = require('../lib/sidebar-token');
+
+test('sidebar-token: bar model appears when weekly percent data exists', () => {
+  assert.deepEqual(
+    sidebarToken.sidebarTokenModel({ weeklyPercent: 37, quotaStatus: 'SUFFICIENT' }),
+    { kind: 'bar', percent: 37, label: '37%', warn: false });
+  assert.deepEqual(
+    sidebarToken.sidebarTokenModel({ weeklyPercent: 0, quotaStatus: 'SUFFICIENT' }),
+    { kind: 'bar', percent: 0, label: '0%', warn: false });
+  // Percent is clamped into 0..100 and the label rounds like the other surfaces.
+  assert.deepEqual(
+    sidebarToken.sidebarTokenModel({ weeklyPercent: 130.4, quotaStatus: 'SUFFICIENT' }),
+    { kind: 'bar', percent: 100, label: '100%', warn: true });
+  assert.deepEqual(
+    sidebarToken.sidebarTokenModel({ weeklyPercent: 41.6, quotaStatus: 'SUFFICIENT' }),
+    { kind: 'bar', percent: 41.6, label: '42%', warn: false });
+});
+
+test('sidebar-token: empty model (dim text, NO bar) when token data is missing', () => {
+  // A fake 0% bar would lie: without a loaded model the shell shows the
+  // "not loaded yet" text instead.
+  assert.deepEqual(sidebarToken.sidebarTokenModel(null), { kind: 'empty' });
+  assert.deepEqual(sidebarToken.sidebarTokenModel(undefined), { kind: 'empty' });
+  assert.deepEqual(sidebarToken.sidebarTokenModel({}), { kind: 'empty' });
+  assert.deepEqual(sidebarToken.sidebarTokenModel({ weeklyPercent: NaN }), { kind: 'empty' });
+  assert.deepEqual(sidebarToken.sidebarTokenModel({ weeklyPercent: '37' }), { kind: 'empty' });
+  assert.deepEqual(sidebarToken.sidebarTokenModel('bukan objek'), { kind: 'empty' });
+});
+
+test('sidebar-token: warn follows the shared quota-warn rule (>=80% or non-SUFFICIENT)', () => {
+  const cases = [
+    { weeklyPercent: 79, quotaStatus: 'SUFFICIENT' },
+    { weeklyPercent: 80, quotaStatus: 'SUFFICIENT' },
+    { weeklyPercent: 100, quotaStatus: 'SUFFICIENT' },
+    { weeklyPercent: 10, quotaStatus: 'INSUFFICIENT' },
+    { weeklyPercent: 10, quotaStatus: null },
+    { weeklyPercent: 10, quotaStatus: '' },
+    { weeklyPercent: 0, quotaStatus: 'SUFFICIENT' },
+    { weeklyPercent: 92.5, quotaStatus: 'SUFFICIENT' },
+  ];
+  for (const c of cases) {
+    const m = sidebarToken.sidebarTokenModel(c);
+    assert.equal(m.kind, 'bar');
+    assert.equal(m.warn, quotaWarn.evaluateQuota(c).warn,
+      'warn harus sama dengan lib/quota-warn untuk ' + JSON.stringify(c));
+  }
+});
+
+test('sidebar-token: model tracks refreshed data (same account, new numbers)', () => {
+  const before = sidebarToken.sidebarTokenModel({ weeklyPercent: 12, quotaStatus: 'SUFFICIENT' });
+  const after = sidebarToken.sidebarTokenModel({ weeklyPercent: 92, quotaStatus: 'SUFFICIENT' });
+  assert.equal(before.percent, 12);
+  assert.equal(before.warn, false);
+  assert.equal(after.percent, 92);
+  assert.equal(after.label, '92%');
+  assert.equal(after.warn, true);
+});
+
+test('sidebar-token: shell renders the sidebar bar from the shared model + dict', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('<script src="lib/sidebar-token.js"></script>'), 'shell memuat lib/sidebar-token.js');
+  assert.ok(html.includes('MUSE_SIDEBAR_TOKEN'), 'renderer membaca model bersama');
+  assert.ok(html.includes('sidebarTokenModel'), 'renderSidebar memakai sidebarTokenModel');
+  assert.ok(html.includes('tokside'), 'baris bar token sidebar ada (kelas tokside)');
+  assert.ok(html.includes("t('tokenSideEmpty')"), 'keadaan kosong memakai teks kamus tokenSideEmpty');
+  const dict = require('../lib/i18n-dict');
+  assert.equal(dict.id.tokenSideEmpty, 'Token belum dimuat');
+  assert.equal(dict.en.tokenSideEmpty, 'Token not loaded yet');
 });
