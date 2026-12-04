@@ -1571,8 +1571,22 @@ function maybeScreenshot() {
             || ('Tes relay ruang obrolan Muse Hub — balas HANYA dengan pola ini: kata "Siap," lalu nama akun '
               + to.name + ' didahului tanda @, lalu kata "lanjutkan."');
           const res = await roomSendMessage(msg, [from.id]);
+          // Wait for the whole chain to settle: pendings empty AND
+          // no fan-out in flight, three polls in a row. A plain
+          // pending-count wait is not enough — between the source
+          // reply's capture and the relay send landing in the target
+          // account there is a gap where no pending exists yet, and
+          // quitting there cuts the relay mid-flight (field run 2,
+          // 5 Dec: the relay entry was left 'pending' forever).
           const t0 = Date.now();
-          while (roomPending.size && Date.now() - t0 < 240000) {
+          let idlePolls = 0;
+          while (Date.now() - t0 < 240000) {
+            if (roomPending.size === 0 && !roomSendInFlight) {
+              idlePolls += 1;
+              if (idlePolls >= 3) break;
+            } else {
+              idlePolls = 0;
+            }
             await new Promise(r => setTimeout(r, 2000));
           }
           await new Promise(r => setTimeout(r, 1500));
