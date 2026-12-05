@@ -86,6 +86,8 @@ let activeId = 'home';
 let lastSessionId = null; // most recently opened account (for the "Sesi akun" nav)
 let darkMode = false;
 let lang = 'id'; // interface language (ui-prefs.json); 'id' is the default
+let hubDataCustomPath = null; // v1.7: user-chosen hub-data.json location (ui-prefs.json); null = the default in userData
+let metaOverrides = {}; // v1.7: division label / accent overrides (account-meta.json in userData), keyed by lower-cased account name
 // Interaction holds for the activity re-sort (Ruling R12). Two SEPARATE
 // boolean holds, one per source, so one source's stray release can never
 // clear the other's hold (review finding I-B): the shell's rename hold
@@ -330,14 +332,34 @@ function loadPrefs() {
     if (parsed && typeof parsed === 'object') {
       darkMode = parsed.darkMode === true;
       lang = i18n.normalizeLang(parsed.lang);
+      hubDataCustomPath = typeof parsed.hubDataPath === 'string' && parsed.hubDataPath.trim()
+        ? parsed.hubDataPath : null;
     }
   } catch (_) { /* no prefs yet: light theme + Bahasa Indonesia are the defaults */ }
+  loadMetaOverrides();
   // Applied at startup, before the window and any view exist, so the first
   // page a view loads already sees the right color scheme.
   applyThemeSource();
 }
 function savePrefs() {
-  try { fs.writeFileSync(prefsPath(), JSON.stringify({ darkMode, lang }, null, 2)); } catch (_) {}
+  try {
+    fs.writeFileSync(prefsPath(), JSON.stringify({ darkMode, lang, hubDataPath: hubDataCustomPath }, null, 2));
+  } catch (_) {}
+}
+// v1.7: division label / accent overrides live in their own file in
+// userData (account-meta.json) so the Settings editor can rewrite
+// them without touching the rest of the preferences. The built-in
+// map in lib/account-meta.js stays the default for every account.
+function metaOverridesPath() {
+  return path.join(app.getPath('userData'), 'account-meta.json');
+}
+function loadMetaOverrides() {
+  try {
+    metaOverrides = accountMeta.parseMetaOverrides(fs.readFileSync(metaOverridesPath(), 'utf8'));
+  } catch (_) { metaOverrides = {}; }
+}
+function saveMetaOverrides() {
+  try { fs.writeFileSync(metaOverridesPath(), JSON.stringify(metaOverrides, null, 2)); } catch (_) {}
 }
 // The dark-mode toggle drives nativeTheme.themeSource, which is what
 // Chromium reports to web content for `prefers-color-scheme`. Accounts on
@@ -432,12 +454,13 @@ function publicState() {
       // the taskbar badge SVG. Accounts with a custom photo keep it —
       // avatarUrl wins in the shell and no SVG is computed for them.
       const initials = pixelAvatar.initialsOf(a.name);
-      const meta = accountMeta.metaFor(a);
+      const meta = accountMeta.metaFor(a, metaOverrides);
       return {
         id: a.id,
         name: a.name,
         role: meta.role,
         accent: meta.accent,
+        metaCustom: Boolean(metaOverrides[String(a.name || '').trim().toLowerCase()]),
         color: col,
         avatarUrl: a.avatar ? pathToFileURL(path.join(avatarsDir(), a.avatar)).href : null,
         avatarSvg: a.avatar ? null : pixelAvatar.avatarSvg({ initials, c1: col.c1, c2: col.c2 }),
@@ -466,6 +489,7 @@ function publicState() {
       unreadTotal: t.unreadAll,
     },
     badgeSvg: badge.badgeSvg(t.unreadTotal),
+    hubSource: { path: hubDataPath(), isDefault: !hubDataCustomPath },
     releaseRepo: updater.RELEASE_REPO,
     update: updateInfo,
     updateEnabled: Boolean(updater.RELEASE_REPO),
@@ -730,8 +754,13 @@ function clearRoomData() {
 // to hub-decisions-out.jsonl here, picked up by the same sync job,
 // applied to Bank Konten on the VM, and acknowledged back through
 // hub-decisions-ack.json. The pure shapes live in lib/hub-data.js.
-function hubDataPath() {
+function hubDataDefaultPath() {
   return path.join(app.getPath('userData'), 'hub-data.json');
+}
+function hubDataPath() {
+  // v1.7: the Settings data-source choice (a pref) wins over the
+  // default location the office sync delivers to.
+  return hubDataLib.resolveDataPath(hubDataCustomPath, hubDataDefaultPath());
 }
 function hubOutboxPath() {
   return path.join(app.getPath('userData'), 'hub-decisions-out.jsonl');
@@ -751,32 +780,43 @@ function readHubState() {
   try { data = hubDataLib.parseHubData(fs.readFileSync(hubDataPath(), 'utf8')); } catch (_) { data = null; }
   let rows = [];
   try { rows = hubDataLib.parseOutbox(fs.readFileSync(hubOutboxPath(), 'utf8')); } catch (_) { rows = []; }
-  return { data, pending: hubDataLib.pendingMap(rows, readHubAckIds()) };
+  const ackIds = readHubAckIds();
+  return {
+    data,
+    pending: hubDataLib.pendingMap(rows, ackIds),
+    pendingBoard: hubDataLib.pendingBoardMap(rows, ackIds),
+    source: { path: hubDataPath(), isDefault: !hubDataCustomPath },
+  };
 }
 let hubDecisionSeq = 0;
-function appendHubDecision(videoId, decision) {
-  const item = { on_hold: false };
-  // The held-arc ACC block is enforced here too, not only in the
-  // shell: look the video up in the current export first.
+// v1.7 generic board decision writer. The board and the item are
+// looked up in the CURRENT export first, and the v1.7 rule is
+// enforced here in the main process, not only in the shell: a
+// locked item rejects every decision, and the decision must be one
+// the board configures. The row lands in the same outbox file in
+// the documented generic shape; stock items also carry video_id so
+// the sync consumer keeps applying them to Bank Konten unchanged.
+function appendBoardDecision(boardId, itemId, decision) {
   const { data } = readHubState();
-  if (data) {
-    const found = data.awaiting.find(v => v.id === videoId);
-    if (found) item.on_hold = found.on_hold;
+  const found = data ? hubDataLib.findBoardItem(data, boardId, itemId) : null;
+  if (!found) return { ok: false, reason: 'not-found' };
+  if (!hubDataLib.canDecideBoard(found.board, found.item, decision)) {
+    return { ok: false, reason: found.item.locked ? 'locked' : 'blocked' };
   }
-  if (!hubDataLib.canDecide(item, decision)) return { ok: false, reason: 'blocked' };
   hubDecisionSeq += 1;
-  const entry = {
-    decision_id: 'hd-' + Date.now().toString(36) + '-' + hubDecisionSeq,
-    video_id: videoId,
-    decision,
-    at: new Date().toISOString(),
-  };
+  const entry = hubDataLib.buildDecisionRow({
+    boardId, itemId, decision,
+    videoId: found.item.video_id,
+    seq: hubDecisionSeq,
+    now: new Date(),
+  });
   try {
     fs.appendFileSync(hubOutboxPath(), JSON.stringify(entry) + '\n');
   } catch (_) {
     return { ok: false, reason: 'error' };
   }
-  return { ok: true, pending: readHubState().pending };
+  const after = readHubState();
+  return { ok: true, pending: after.pending, pendingBoard: after.pendingBoard };
 }
 
 // A URL worth remembering as the room thread: a real conversation
@@ -2123,18 +2163,49 @@ function maybeScreenshot() {
         // Smoke hook for the v1.6.4 panels: open the requested panel
         // ('stock' or 'skills') and record what the data layer sees,
         // so the capture proves the panel rendered the pushed export.
-        const target = process.env.MUSE_MULTI_TEST_HUB === 'skills' ? 'skills' : 'stock';
+        // v1.7 values: 'board:<id>' opens the boards page and clicks
+        // that board's nav anchor in the shell; 'settings' opens
+        // Pengaturan (the meta editor + data source panels live
+        // there).
+        const hubEnv = process.env.MUSE_MULTI_TEST_HUB;
+        const boardTarget = hubEnv.startsWith('board:') ? hubEnv.slice('board:'.length) : null;
+        const target = hubEnv === 'skills' ? 'skills' : hubEnv === 'settings' ? 'settings' : 'stock';
         switchTo(target);
         await new Promise(r => setTimeout(r, 1500));
+        if (hubEnv === 'settings') {
+          // Bring the v1.7 panels (data source + meta editor) into
+          // the capture — they sit below the update panels.
+          try {
+            await win.webContents.executeJavaScript(
+              '(() => { const n = document.getElementById(\'metaEditorList\'); if (n) { n.scrollIntoView({ block: \'center\' }); return true; } return false; })()',
+            );
+          } catch (_) {}
+          await new Promise(r => setTimeout(r, 700));
+        }
+        if (boardTarget) {
+          try {
+            await win.webContents.executeJavaScript(
+              '(() => { const a = document.querySelector(\'[data-board="' + boardTarget + '"]\'); if (a) { a.click(); return true; } return false; })()',
+            );
+          } catch (_) {}
+          await new Promise(r => setTimeout(r, 1200));
+        }
         try {
           const hs = readHubState();
           fs.writeFileSync(out + '.hub.json', JSON.stringify({
             panel: target,
+            board: boardTarget,
             hasData: !!hs.data,
             exported_at: hs.data ? hs.data.exported_at : null,
             summary: hs.data ? hubDataLib.summarize(hs.data) : null,
             skillTotal: hs.data ? hs.data.skills.total : null,
             pending: Object.keys(hs.pending).length,
+            boards: hs.data ? hs.data.boards.map(b => ({
+              id: b.id, awaiting: b.awaiting.length,
+              groups: b.groups.length,
+              items: b.groups.reduce((n, g) => n + g.items.length, 0),
+            })) : [],
+            source: hs.source,
           }, null, 2));
         } catch (_) {}
       }
@@ -2278,12 +2349,71 @@ app.whenReady().then(() => {
   // helpers above). Reading is a plain file read — no network.
   ipcMain.handle('hub:get', () => readHubState());
   ipcMain.handle('hub:decide', (_e, payload) => {
+    // v1.7 generic shape: { boardId, itemId, decision }. The v1.6.4
+    // shape ({ videoId, decision }) is still accepted and mapped
+    // onto the stock board, so nothing that recorded decisions the
+    // old way breaks.
+    if (payload && typeof payload.boardId === 'string' && typeof payload.itemId === 'string'
+      && typeof payload.decision === 'string') {
+      return appendBoardDecision(payload.boardId, payload.itemId, payload.decision);
+    }
     const videoId = payload && Number(payload.videoId);
     const decision = payload && payload.decision;
     if (!Number.isFinite(videoId) || !hubDataLib.DECISIONS.includes(decision)) {
       return { ok: false, reason: 'invalid' };
     }
-    return appendHubDecision(videoId, decision);
+    return appendBoardDecision(hubDataLib.STOCK_BOARD_ID, 'v' + videoId, decision);
+  });
+  // v1.7 data source: pick another hub-data.json for the boards to
+  // read. The candidate file must parse as hub data before it is
+  // accepted — a wrong pick can never blank the panels silently.
+  ipcMain.handle('hub:pick-source', async () => {
+    const res = await dialog.showOpenDialog(win, {
+      properties: ['openFile'],
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths.length) return { ok: false, reason: 'cancelled' };
+    const picked = res.filePaths[0];
+    let parsed = null;
+    try { parsed = hubDataLib.parseHubData(fs.readFileSync(picked, 'utf8')); } catch (_) { parsed = null; }
+    if (!parsed) return { ok: false, reason: 'invalid-file' };
+    hubDataCustomPath = picked;
+    savePrefs();
+    sendState();
+    return { ok: true, path: picked, isDefault: false };
+  });
+  ipcMain.handle('hub:reset-source', () => {
+    hubDataCustomPath = null;
+    savePrefs();
+    sendState();
+    return { ok: true, path: hubDataPath(), isDefault: true };
+  });
+  // v1.7 division label / accent editor. Overrides are keyed by the
+  // account NAME (the identity the meta map uses), validated through
+  // the same cleaner that parses the stored file.
+  ipcMain.handle('meta:set', (_e, payload) => {
+    const acct = accounts.find(a => a.id === (payload && payload.accountId));
+    if (!acct) return { ok: false, reason: 'not-found' };
+    const clean = accountMeta.cleanOverride({ role: payload.role, accent: payload.accent });
+    if (!clean) return { ok: false, reason: 'invalid' };
+    const key = String(acct.name || '').trim().toLowerCase();
+    metaOverrides = { ...metaOverrides, [key]: clean };
+    saveMetaOverrides();
+    sendState();
+    return { ok: true };
+  });
+  ipcMain.handle('meta:reset', (_e, payload) => {
+    const acct = accounts.find(a => a.id === (payload && payload.accountId));
+    if (!acct) return { ok: false, reason: 'not-found' };
+    const key = String(acct.name || '').trim().toLowerCase();
+    if (metaOverrides[key]) {
+      const next = { ...metaOverrides };
+      delete next[key];
+      metaOverrides = next;
+      saveMetaOverrides();
+    }
+    sendState();
+    return { ok: true };
   });
   // External links from the settings page: https only, and only the
   // handful of hosts the shell itself names. Anything else is refused.

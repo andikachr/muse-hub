@@ -654,11 +654,11 @@ test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.6.4', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.7.0', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.6.4');
+  assert.equal(pkg.version, '1.7.0');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -666,7 +666,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.6.4 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.7.0 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -1699,6 +1699,263 @@ test('v1.6.4 i18n: the stock and skill keys exist in both dictionaries', () => {
     'stockHeldTag', 'stockPillReady', 'stockPillScheduled', 'stockPillAwaiting', 'stockPillHeld',
     'stockPillProduction', 'stockPillScript', 'stockPillQueued', 'stockToday', 'stockTomorrow',
     'stockPerDay', 'skillsTitle', 'skillsSub', 'skillsTotal', 'skillsCustomFirst', 'skillsEmpty', 'skillsMore'];
+  for (const lang of ['id', 'en']) {
+    for (const k of keys) {
+      assert.equal(typeof dict[lang][k], 'string', lang + '.' + k + ' harus ada');
+      assert.ok(dict[lang][k].length > 0, lang + '.' + k + ' tidak boleh kosong');
+    }
+  }
+});
+
+// ---------- v1.7: generic work boards (Papan Kerja) ----------
+
+const HUB_V2_SAMPLE = JSON.stringify({
+  kind: 'muse-hub-data',
+  version: 2,
+  exported_at: '2026-12-05T13:20:00+09:00',
+  bank_refreshed_at: '2026-12-05T04:00:00.000Z',
+  summary: { ready: 20, scheduled: 3, awaiting: 1, on_hold: 4, pipeline: 24, published: 105 },
+  awaiting: [],
+  channels: [],
+  skills: { total: 0, groups: [] },
+  boards: [
+    {
+      id: 'stok-konten', name_id: 'Stok Konten', name_en: 'Content Stock', icon: 'film',
+      sub_id: 'Isi Bank Konten kantor, tampil di sini', sub_en: 'The office Content Bank, shown here',
+      summary: [{ key: 'ready', label_id: 'siap tayang', label_en: 'ready to air', value: 20, tone: 'blue' }],
+      decisions: [
+        { id: 'acc', label_id: 'ACC', label_en: 'Approve', to: 'ready' },
+        { id: 'revisi', label_id: 'Revisi', label_en: 'Revise', to: 'in_production' },
+        { id: 'tunda', label_id: 'Tunda', label_en: 'Postpone', to: null },
+      ],
+      awaiting_title_id: 'MENUNGGU ACC', awaiting_title_en: 'AWAITING APPROVAL',
+      awaiting_empty_id: 'kosong', awaiting_empty_en: 'empty',
+      foot_id: 'kaki', foot_en: 'foot',
+      awaiting: [
+        { id: 'v201', title: 'Ep 09', detail_id: 'slot besok 12.00', detail_en: 'slot tomorrow 12.00', tags: [{ text: 'Why Japan?', tone: '' }], chips: [], status_key: 'awaiting', awaiting: true, locked: false, lock_note_id: null, lock_note_en: null, video_id: 201, planned_at: null },
+      ],
+      groups: [
+        { id: 'ch5', title_id: 'Why Japan?', title_en: 'Why Japan?', sub_id: '12.00', sub_en: '12.00', items: [
+          { id: 'v201', title: 'Ep 09', detail_id: '', detail_en: '', tags: [], chips: [{ label_id: 'Menunggu ACC', label_en: 'Awaiting approval', tone: 'jadwal' }], status_key: 'awaiting', awaiting: false, locked: false, lock_note_id: null, lock_note_en: null, video_id: 201, planned_at: '2026-12-06T03:00:00.000Z' },
+        ] },
+      ],
+    },
+    {
+      id: 'microstock', name_id: 'Microstock', name_en: 'Microstock', icon: 'image',
+      sub_id: 'Papan dari antrean Pinkle Vault', sub_en: 'Board from the Pinkle Vault queue',
+      summary: [{ key: 'lulus_qc', label_id: 'lulus QC', label_en: 'passed QC', value: 189, tone: 'green' }],
+      decisions: [
+        { id: 'acc', label_id: 'ACC', label_en: 'Approve', to: 'produksi' },
+        { id: 'revisi', label_id: 'Revisi', label_en: 'Revise', to: null },
+        { id: 'tunda', label_id: 'Tunda', label_en: 'Postpone', to: null },
+      ],
+      awaiting_title_id: 'MENUNGGU KEPUTUSAN', awaiting_title_en: 'AWAITING A DECISION',
+      awaiting_empty_id: 'kosong', awaiting_empty_en: 'empty',
+      foot_id: 'kaki', foot_en: 'foot',
+      awaiting: [
+        { id: 'kw-36', title: 'Great Wall of China — set 12 aset', detail_id: 'd', detail_en: 'd', tags: [{ text: 'SLATE R', tone: '' }], chips: [], status_key: 'belum', awaiting: true, locked: false, lock_note_id: null, lock_note_en: null, video_id: null, planned_at: null },
+        { id: 'aset-O03', title: 'Set O03 — kasus regen khusus', detail_id: 'd', detail_en: 'd', tags: [{ text: 'TERKUNCI — REGEN DITAHAN', tone: 'red' }], chips: [], status_key: 'belum', awaiting: true, locked: true, lock_note_id: 'Dipegang di luar antrean biasa.', lock_note_en: 'Held outside the regular queue.', video_id: null, planned_at: null },
+      ],
+      groups: [
+        { id: 'keywords', title_id: 'KELOMPOK PER KEYWORD', title_en: 'GROUPS BY KEYWORD', sub_id: 'jalur aset per set', sub_en: 'asset path per set', items: [
+          { id: 'kw-46', title: 'Corn Hole', detail_id: 'Slate Q3 · 12 aset', detail_en: 'Slate Q3 · 12 assets', tags: [], chips: [{ label_id: 'Lulus QC', label_en: 'Passed QC', tone: 'qc' }], status_key: 'lulus_qc', awaiting: false, locked: false, lock_note_id: null, lock_note_en: null, video_id: null, planned_at: null },
+        ] },
+      ],
+    },
+  ],
+});
+
+test('v1.7 boards: parse accepts a v2 payload and keeps both boards whole', () => {
+  const d = hubData.parseHubData(HUB_V2_SAMPLE);
+  assert.ok(d, 'payload v2 harus lolos');
+  assert.equal(d.boards.length, 2);
+  assert.equal(d.boards[0].id, 'stok-konten');
+  assert.equal(d.boards[1].id, 'microstock');
+  assert.equal(d.boards[1].icon, 'image');
+  assert.equal(d.boards[1].summary[0].value, 189);
+  assert.equal(d.boards[1].decisions.length, 3);
+  assert.equal(d.boards[1].awaiting.length, 2);
+  assert.equal(d.boards[1].awaiting[1].locked, true);
+  assert.equal(d.boards[1].groups[0].items[0].chips[0].tone, 'qc');
+});
+
+test('v1.7 boards: a legacy v1 payload synthesizes the Stok Konten board', () => {
+  const d = hubData.parseHubData(HUB_SAMPLE);
+  assert.ok(d);
+  assert.equal(d.boards.length, 1, 'payload lama tetap menghasilkan satu papan');
+  const b = d.boards[0];
+  assert.equal(b.id, 'stok-konten');
+  assert.equal(b.icon, 'film');
+  assert.deepEqual(b.decisions.map(x => x.id), ['acc', 'revisi', 'tunda']);
+  assert.equal(b.awaiting.length, 2);
+  const held = b.awaiting.find(i => i.video_id === 202);
+  assert.equal(held.locked, true, 'item ditahan menjadi item terkunci di papan generik');
+  const free = b.awaiting.find(i => i.video_id === 201);
+  assert.equal(free.locked, false);
+  assert.equal(b.groups.length, 1, 'kelompok berasal dari channel');
+  assert.equal(b.groups[0].items.length, 2);
+  assert.equal(b.summary.find(c => c.key === 'ready').value, 20, 'chip dari ringkasan ekspor');
+});
+
+test('v1.7 boards: a malformed boards field degrades to the synthesized board, never null', () => {
+  const raw = JSON.parse(HUB_SAMPLE);
+  raw.boards = 'bukan array';
+  const d = hubData.parseHubData(JSON.stringify(raw));
+  assert.ok(d);
+  assert.equal(d.boards.length, 1);
+  assert.equal(d.boards[0].id, 'stok-konten');
+  const raw2 = JSON.parse(HUB_V2_SAMPLE);
+  raw2.boards = [{ id: 42 }, { name_id: 'tanpa id' }, raw2.boards[1]];
+  const d2 = hubData.parseHubData(JSON.stringify(raw2));
+  assert.equal(d2.boards.length, 1, 'papan tanpa id string dibuang');
+  assert.equal(d2.boards[0].id, 'microstock');
+});
+
+test('v1.7 boards: findBoardItem locates items across boards and misses cleanly', () => {
+  const d = hubData.parseHubData(HUB_V2_SAMPLE);
+  const hit = hubData.findBoardItem(d, 'microstock', 'kw-36');
+  assert.ok(hit);
+  assert.equal(hit.board.id, 'microstock');
+  assert.equal(hit.item.title, 'Great Wall of China — set 12 aset');
+  const inGroup = hubData.findBoardItem(d, 'microstock', 'kw-46');
+  assert.ok(inGroup, 'item di kelompok juga ketemu');
+  assert.equal(hubData.findBoardItem(d, 'microstock', 'tidak-ada'), null);
+  assert.equal(hubData.findBoardItem(d, 'papan-hantu', 'kw-36'), null);
+  assert.equal(hubData.findBoardItem(null, 'microstock', 'kw-36'), null);
+});
+
+test('v1.7 boards: canDecideBoard — a locked item rejects EVERY decision', () => {
+  const d = hubData.parseHubData(HUB_V2_SAMPLE);
+  const board = d.boards[1];
+  const locked = board.awaiting[1];
+  const free = board.awaiting[0];
+  for (const dec of ['acc', 'revisi', 'tunda']) {
+    assert.equal(hubData.canDecideBoard(board, locked, dec), false, 'terkunci menolak ' + dec);
+    assert.equal(hubData.canDecideBoard(board, free, dec), true, 'bebas menerima ' + dec);
+  }
+  assert.equal(hubData.canDecideBoard(board, free, 'bogus'), false, 'keputusan di luar konfigurasi papan ditolak');
+  assert.equal(hubData.canDecideBoard(null, free, 'acc'), false);
+  assert.equal(hubData.canDecideBoard(board, null, 'acc'), false);
+});
+
+test('v1.7 boards: generic outbox rows parse, map to board keys, and drop acked ids', () => {
+  const text = [
+    JSON.stringify({ decision_id: 'g1', board_id: 'microstock', item_id: 'kw-36', decision: 'acc', at: '2026-12-05T13:21:00+09:00' }),
+    JSON.stringify({ decision_id: 'g2', board_id: 'microstock', item_id: 'kw-36', decision: 'tunda', at: '2026-12-05T13:22:00+09:00' }),
+    JSON.stringify({ decision_id: 'g3', board_id: 'microstock', item_id: 'aset-O03', decision: 'acc', at: 'x' }),
+    JSON.stringify({ decision_id: 'l1', video_id: 201, decision: 'revisi', at: 'y' }),
+    JSON.stringify({ decision_id: 'g4', board_id: 'microstock', decision: 'acc' }),
+    'baris rusak',
+  ].join('\n');
+  const rows = hubData.parseOutbox(text);
+  assert.equal(rows.length, 4, 'baris generik + lama lolos, baris tanpa item_id dibuang');
+  const pending = hubData.pendingBoardMap(rows, ['g3']);
+  assert.equal(pending['microstock:kw-36'].decision_id, 'g2', 'keputusan terbaru per item yang berlaku');
+  assert.equal(pending['microstock:aset-O03'], undefined, 'yang sudah di-ack hilang');
+  assert.equal(pending['stok-konten:v201'].decision, 'revisi', 'baris lama dipetakan ke papan stok');
+});
+
+test('v1.7 boards: buildDecisionRow emits the documented generic shape', () => {
+  const row = hubData.buildDecisionRow({ boardId: 'microstock', itemId: 'kw-36', decision: 'acc', seq: 7, now: new Date('2026-12-05T04:23:00.000Z') });
+  assert.equal(row.board_id, 'microstock');
+  assert.equal(row.item_id, 'kw-36');
+  assert.equal(row.decision, 'acc');
+  assert.equal(row.at, '2026-12-05T04:23:00.000Z');
+  assert.ok(row.decision_id.startsWith('hd-'));
+  assert.equal('video_id' in row, false, 'tanpa video_id bila item bukan video');
+  const vrow = hubData.buildDecisionRow({ boardId: 'stok-konten', itemId: 'v201', decision: 'revisi', videoId: 201, seq: 8, now: new Date('2026-12-05T04:24:00.000Z') });
+  assert.equal(vrow.video_id, 201, 'item stok membawa video_id untuk konsumen lama');
+});
+
+test('v1.7 hub source: resolveDataPath prefers a chosen file, falls back to the default', () => {
+  assert.equal(hubData.resolveDataPath('/lain/hub-data.json', '/app/hub-data.json'), '/lain/hub-data.json');
+  assert.equal(hubData.resolveDataPath('', '/app/hub-data.json'), '/app/hub-data.json');
+  assert.equal(hubData.resolveDataPath(null, '/app/hub-data.json'), '/app/hub-data.json');
+  assert.equal(hubData.resolveDataPath('   ', '/app/hub-data.json'), '/app/hub-data.json');
+  assert.equal(hubData.resolveDataPath(42, '/app/hub-data.json'), '/app/hub-data.json');
+});
+
+test('v1.7 meta: overrides parse defensively and win over the built-in map', () => {
+  const am = require('../lib/account-meta');
+  assert.deepEqual(am.parseMetaOverrides('bukan json'), {});
+  assert.deepEqual(am.parseMetaOverrides(''), {});
+  const ov = am.parseMetaOverrides(JSON.stringify({
+    jojo: { role: 'Divisi Baru', accent: '#123abc' },
+    piu: { accent: 'bukan-warna' },
+    miyung: { role: 42 },
+    rando: { role: 'Tim Rando', accent: '#AABBCC' },
+  }));
+  assert.deepEqual(ov.jojo, { role: 'Divisi Baru', accent: '#123abc' });
+  assert.equal(ov.piu, undefined, 'aksen tidak sah: entri dibuang');
+  assert.equal(ov.miyung, undefined, 'label bukan string: entri dibuang');
+  assert.equal(ov.rando.accent, '#aabbcc', 'aksen dinormalkan huruf kecil');
+  const acct = { name: 'Jojo', color: 'pink' };
+  assert.deepEqual(am.metaFor(acct), { role: 'Mashiro Game Dev', accent: '#f48fb1' }, 'tanpa override = bawaan lama');
+  assert.deepEqual(am.metaFor(acct, ov), { role: 'Divisi Baru', accent: '#123abc' }, 'override menang');
+  assert.deepEqual(am.metaFor({ name: 'Rando', color: 'blue' }, ov), { role: 'Tim Rando', accent: '#aabbcc' }, 'akun tak dikenal pun bisa diberi label');
+  assert.deepEqual(am.metaFor(acct, { jojo: { role: 'Cuma Label' } }), { role: 'Cuma Label', accent: '#f48fb1' }, 'override sebagian: bidang lain tetap bawaan');
+});
+
+test('v1.7 wiring: board nav, meta editor, data source and generic decide are carried end to end', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('id="boardNav"'), 'sidebar punya wadah navigasi papan');
+  assert.ok(html.includes('data-i18n="boardSection"'), 'judul seksi PAPAN KERJA dari kamus');
+  assert.ok(!html.includes('id="boardAdd"'), 'tidak ada tombol tambah di samping PAPAN KERJA');
+  assert.ok(html.includes('activeBoardId'), 'shell melacak papan aktif');
+  assert.ok(html.includes('renderBoardNav'), 'shell membangun navigasi papan dari data');
+  assert.ok(html.includes('BOARD_ICONS'), 'shell memetakan nama ikon data ke SVG garis');
+  assert.ok(html.includes('id="metaEditorList"'), 'Pengaturan punya editor label divisi');
+  assert.ok(html.includes('id="hubSourcePath"'), 'Pengaturan menampilkan lokasi berkas data papan');
+  assert.ok(html.includes('id="hubSourcePickBtn"'), 'Pengaturan punya tombol pilih berkas data');
+  assert.ok(main.includes("ipcMain.handle('meta:set'"), 'main menangani meta:set');
+  assert.ok(main.includes("ipcMain.handle('meta:reset'"), 'main menangani meta:reset');
+  assert.ok(main.includes("ipcMain.handle('hub:pick-source'"), 'main menangani hub:pick-source');
+  assert.ok(main.includes("ipcMain.handle('hub:reset-source'"), 'main menangani hub:reset-source');
+  assert.ok(main.includes('account-meta.json'), 'main menyimpan override meta di AppData');
+  assert.ok(main.includes('appendBoardDecision'), 'main punya penulis keputusan generik');
+  assert.ok(preload.includes('setAccountMeta'), 'preload mengekspos setAccountMeta');
+  assert.ok(preload.includes('resetAccountMeta'), 'preload mengekspos resetAccountMeta');
+  assert.ok(preload.includes('pickHubSource'), 'preload mengekspos pickHubSource');
+  assert.ok(preload.includes('resetHubSource'), 'preload mengekspos resetHubSource');
+});
+
+test('v1.7 home: Beranda renders accounts as a responsive card grid, not a long list', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(/\.rows\s*\{[^}]*display:grid/.test(html), 'wadah akun Beranda adalah grid');
+  assert.ok(html.includes('grid-template-columns:repeat(auto-fill,minmax(288px,1fr))'), 'kolom grid menyesuaikan lebar jendela');
+  assert.ok(html.includes("top.className = 'htop'"), 'kartu punya baris atas (foto + nama + chip)');
+  assert.ok(html.includes("foot.className = 'hfoot'"), 'kartu punya baris bawah untuk tombol buka');
+  assert.ok(html.includes("rl.className = 'role'"), 'kartu menampilkan label divisi dari meta akun');
+  assert.ok(html.includes('row.appendChild(tokenBlock(acct))'), 'kartu tetap memuat blok token yang sama');
+  assert.ok(html.includes("ds.textContent = st.label + ' \\u00B7 ' + lastOpenedLabel(acct)"), 'kartu tetap memuat status + aktivitas terakhir');
+  assert.ok(html.includes('\n  loadHubData();'), 'data papan dimuat sekali saat mulai supaya navigasi PAPAN KERJA lengkap sejak awal');
+});
+
+test('v1.7 settings order: functional panels sit above informational ones (Owner rule)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const section = html.slice(html.indexOf('id="settingsPage"'), html.indexOf('id="roomPage"'));
+  const pos = (marker) => section.indexOf(marker);
+  const order = ['updTitle', 'boardSourceTitle', 'metaTitle', 'langTitle', 'logTitle', 'dataTitle', 'keysTitle', 'about-brand', 'socTitle', 'srcTitle'];
+  for (let i = 1; i < order.length; i++) {
+    assert.ok(pos(order[i - 1]) !== -1 && pos(order[i]) !== -1, 'penanda panel ada: ' + order[i]);
+    assert.ok(pos(order[i - 1]) < pos(order[i]), order[i - 1] + ' harus di atas ' + order[i]);
+  }
+});
+
+test('v1.7 i18n: the board, source and meta keys exist in both dictionaries', () => {
+  const dict = require('../lib/i18n-dict');
+  const keys = ['boardSection', 'boardUpdated', 'boardAwaitHint', 'boardNoData', 'boardNoDataHint',
+    'boardSourceTitle', 'boardSourceBody', 'boardSourcePick', 'boardSourceReset', 'boardSourceDefault',
+    'boardSourceCustom', 'metaTitle', 'metaBody', 'metaSave', 'metaReset', 'metaSaved', 'metaRoleLabel',
+    'metaAccentLabel', 'boardRecorded'];
   for (const lang of ['id', 'en']) {
     for (const k of keys) {
       assert.equal(typeof dict[lang][k], 'string', lang + '.' + k + ' harus ada');

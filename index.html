@@ -117,15 +117,21 @@
   .stat .v { font-size:24px; font-weight:700; }
   .stat .v.red { color:var(--danger); }
   .stat .l { font-size:12.5px; color:var(--mut); margin-top:2px; line-height:1.45; }
-  .secttl { font-size:16px; font-weight:700; margin-top:22px; }
-  .rows { margin-top:12px; background:var(--panel); border-radius:16px; box-shadow:var(--shadow); padding:6px 18px; }
-  .rowitem { display:flex; gap:12px; align-items:center; padding:12px 2px; border-bottom:1px solid var(--panel2); cursor:pointer; }
-  .rowitem:last-child { border-bottom:none; }
-  .rowitem .ini, .rowitem img.ava { width:38px; height:38px; font-size:13px; }
-  .rowitem .pix { width:38px; height:38px; }
-  .rowitem .nm { font-size:14px; font-weight:600; }
-  .rowitem .ds { font-size:12.5px; color:var(--mut); margin-top:1px; }
-  .rowitem .end { margin-left:auto; display:flex; gap:7px; align-items:center; flex:none; }
+  .secttl { font-size:16px; font-weight:700; margin-top:16px; }
+  /* Beranda account cards (v1.7, Owner's addition): a responsive
+     grid instead of the old long list, so every account fits one
+     screen without a long scroll. Columns follow the window width. */
+  .rows { margin-top:12px; display:grid; grid-template-columns:repeat(auto-fill,minmax(288px,1fr)); gap:12px; }
+  .rowitem { background:var(--panel); border-radius:14px; box-shadow:var(--shadow); padding:12px 14px 11px; display:flex; flex-direction:column; gap:6px; cursor:pointer; min-width:0; }
+  .rowitem .htop { display:flex; gap:11px; align-items:center; min-width:0; }
+  .rowitem .ini, .rowitem img.ava { width:38px; height:38px; font-size:13px; flex:none; }
+  .rowitem .pix { width:38px; height:38px; flex:none; }
+  .rowitem .who { min-width:0; }
+  .rowitem .nm { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rowitem .role { font-size:11.5px; color:var(--mut); margin-top:1px; line-height:1.35; }
+  .rowitem .ds { font-size:12.5px; color:var(--mut); }
+  .rowitem .end { margin-left:auto; flex:none; }
+  .rowitem .hfoot { margin-top:auto; display:flex; justify-content:flex-end; }
   .panel { background:var(--panel); border-radius:16px; padding:18px; box-shadow:var(--shadow); margin-top:16px; }
   .panel h2 { font-size:16px; font-weight:700; }
   .about-brand { display:flex; align-items:center; gap:10px; }
@@ -254,6 +260,25 @@
   /* ---------- Sesi akun (ala layar Chat Hub) ---------- */
   /* ---------- Panel data hub (Stok Konten + Daftar Skill, v1.6.4) ---------- */
   .nav .newtag { margin-left:auto; font-size:10px; font-weight:700; color:var(--accent); border:1px solid var(--accent); padding:1px 6px; border-radius:8px; }
+  /* ---------- Papan Kerja generik (v1.7) ---------- */
+  .nav a svg.ic { flex:none; display:block; }
+  .bcnt { margin-left:auto; background:#e5484d; color:#fff; font-size:11px; font-weight:700; min-width:19px; height:19px; border-radius:10px; display:flex; align-items:center; justify-content:center; padding:0 5px; flex:none; }
+  .hubhead .mark { color:#fff; }
+  .hubhead .mark svg { display:block; }
+  .pill.gen { color:#7db4ff; background:#1d2c47; }
+  .pill.trace { color:#e8b93e; background:#3a2f10; }
+  .pill.qc { color:#4dd0c4; background:#123a36; }
+  .pill.up { color:#7ee2a0; background:#1d3a28; }
+  .pill.raw { color:var(--sub); background:var(--panel); box-shadow:inset 0 0 0 1px var(--line); }
+  #hubSourcePath { font-family:Consolas, monospace; font-size:12px; word-break:break-all; background:var(--panel2); padding:2px 7px; border-radius:7px; }
+  .metarow { display:flex; align-items:flex-end; gap:10px; padding:10px 0; border-top:1px solid var(--line); flex-wrap:wrap; }
+  .metarow .mname { width:104px; flex:none; font-weight:600; font-size:13.5px; display:flex; align-items:center; gap:8px; padding-bottom:8px; }
+  .metarow .mdot { width:14px; height:14px; border-radius:5px; flex:none; }
+  .mfield { font-size:11.5px; color:var(--sub); display:flex; flex-direction:column; gap:4px; }
+  .mfield.grow { flex:1; min-width:150px; }
+  .metarow input[type="text"] { font:inherit; font-size:13.5px; padding:7px 10px; border:1px solid var(--line); border-radius:9px; background:var(--panel2); color:var(--txt); width:100%; }
+  .metarow input[type="color"] { width:46px; height:34px; border:1px solid var(--line); border-radius:9px; background:var(--panel2); padding:2px; cursor:pointer; }
+  .metarow .msaved { font-size:12px; color:#3fb950; font-weight:600; padding-bottom:9px; }
   #stockPage, #skillsPage { flex:1; overflow-y:auto; padding:20px 26px 28px; display:none; }
   #stockPage.show, #skillsPage.show { display:block; }
   .hubhead { display:flex; align-items:center; gap:12px; }
@@ -277,7 +302,7 @@
   .htag.red { color:#ff7b72; }
   .acccard h3 { font-size:16px; margin-top:8px; }
   .acccard .meta { color:var(--sub); font-size:12.5px; margin-top:4px; line-height:1.45; }
-  .acccard .meta .warn { color:#ff7b72; }
+  .acccard .meta.warn { color:#ff7b72; }
   .acccard .row { display:flex; gap:8px; margin-top:12px; align-items:center; flex-wrap:wrap; }
   .abtn { padding:7px 16px; border-radius:9px; font-size:13px; font-weight:600; border:1px solid var(--line); background:var(--panel2); color:var(--txt); cursor:pointer; }
   .abtn.go { background:var(--accent); border-color:var(--accent); color:#fff; }
@@ -370,12 +395,19 @@
       <b>Muse<br>Hub</b>
     </div>
     <nav class="nav">
-      <a id="navHome"><span>&#9673;</span> <span data-i18n="navHome">Beranda</span></a>
-      <a id="navSession"><span>&#9638;</span> <span data-i18n="navSession">Sesi akun</span></a>
-      <a id="navRoom"><span>&#128172;</span> <span data-i18n="navRoom">Ruang Obrolan</span> <span class="bdg" id="navRoomBadge" style="display:none"></span></a>
-      <a id="navStock"><span>&#127916;</span> <span data-i18n="navStock">Stok Konten</span> <span class="newtag" data-i18n="navNew">BARU</span></a>
-      <a id="navSkills"><span>&#129513;</span> <span data-i18n="navSkills">Daftar Skill</span> <span class="newtag" data-i18n="navNew">BARU</span></a>
-      <a id="navSettings"><span>&#9881;</span> <span data-i18n="navSettings">Pengaturan</span></a>
+      <a id="navHome"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 9.3V20h12V9.3"/></svg> <span data-i18n="navHome">Beranda</span></a>
+      <a id="navSession"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg> <span data-i18n="navSession">Sesi akun</span></a>
+      <a id="navRoom"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5z"/></svg> <span data-i18n="navRoom">Ruang Obrolan</span> <span class="bdg" id="navRoomBadge" style="display:none"></span></a>
+    </nav>
+
+    <div class="lbl"><span data-i18n="boardSection">PAPAN KERJA</span></div>
+    <nav class="nav" id="boardNav">
+      <a id="navStock" data-board="stok-konten"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14M3 10h5M3 14h5M16 10h5M16 14h5"/></svg> <span class="bname" data-i18n="navStock">Stok Konten</span></a>
+    </nav>
+
+    <nav class="nav">
+      <a id="navSkills"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3.6 12.6L12 17l8.4-4.4"/><path d="M3.6 16.6L12 21l8.4-4.4"/></svg> <span data-i18n="navSkills">Daftar Skill</span></a>
+      <a id="navSettings"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2.1"/><circle cx="15" cy="12" r="2.1"/><circle cx="7.5" cy="17" r="2.1"/></svg> <span data-i18n="navSettings">Pengaturan</span></a>
     </nav>
 
     <div class="lbl"><span data-i18n="accountsLabel">AKUN MUSE</span><button id="addAcct" data-i18n-title="addAccountTitle" title="Tambah akun (Ctrl+T)">+</button></div>
@@ -387,7 +419,7 @@
       <div class="mode"><span>&#9790;</span> <span data-i18n="darkMode">Mode gelap</span>
         <button class="switch" id="darkSwitch" aria-label="Ganti mode gelap/terang"></button>
       </div>
-      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.6.4</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
+      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.7.0</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
     </div>
   </aside>
 
@@ -404,7 +436,7 @@
             <button class="btn primary" id="addHome" data-i18n="addAccount">+ Tambah akun</button>
           </div>
         </div>
-        <p class="subnote" data-i18n="homeSubnote">Satu aplikasi buat semua akun Muse kamu. Tiap akun login di sesinya sendiri dan tetap tersimpan di PC ini &mdash; pilih akun di sidebar kiri buat membuka sesinya, atau buka dari daftar di bawah. Daftar akun mengurutkan diri mengikuti aktivitas terbaru: akun yang balasannya baru selesai naik ke paling atas.</p>
+        <p class="subnote" data-i18n="homeSubnote">Satu aplikasi buat semua akun Muse kamu. Tiap akun login di sesinya sendiri dan tetap tersimpan di PC ini &mdash; pilih akun di sidebar kiri buat membuka sesinya, atau buka dari kartu di bawah. Kartu akun mengurutkan diri mengikuti aktivitas terbaru: akun yang balasannya baru selesai naik ke paling atas.</p>
 
         <div id="updateBanner">
           <span class="sp" id="updateText"></span>
@@ -425,7 +457,7 @@
           <button class="btn small" id="updCheckBtn" data-i18n="checkUpdate">Periksa update</button>
           <span id="updateStatus"></span>
         </div>
-        <div class="footer">Muse Hub v1.6.4 &middot; &copy; 2026 Pican Dev by GegeVision</div>
+        <div class="footer">Muse Hub v1.7.0 &middot; &copy; 2026 Pican Dev by GegeVision</div>
       </section>
 
       <!-- ===== PENGATURAN ===== -->
@@ -448,18 +480,21 @@
           </div>
         </div>
 
-        <div class="panel" id="logPanel">
-          <h2 data-i18n="logTitle">Catatan Pembaruan</h2>
-          <p data-i18n="logBody">Catatan perubahan Muse Hub dari versi ke versi. Di sini hanya dicatat perubahan yang berhasil dirilis. Versi yang terpasang di PC ini ditandai &ldquo;Versi kamu&rdquo;.</p>
-          <div id="changelogList"></div>
+        <div class="panel">
+          <h2 data-i18n="boardSourceTitle">Sumber Data Papan</h2>
+          <p data-i18n="boardSourceBody">Panel papan membaca satu berkas data JSON di PC ini. Bawaan kantor: berkas di folder data Muse Hub, yang diisi kiriman sinkron dari server kantor. Kalau kamu menunjuk berkas lain, papan membaca dari situ — tapi kiriman sinkron tetap datang ke lokasi bawaan, jadi berkas lain itu isinya tidak ikut segar sendiri.</p>
+          <p><span id="hubSourcePath"></span></p>
+          <p id="hubSourceKind"></p>
+          <div class="socrow">
+            <button class="btn small" id="hubSourcePickBtn" data-i18n="boardSourcePick">Pilih berkas…</button>
+            <button class="btn small" id="hubSourceResetBtn" data-i18n="boardSourceReset">Kembali ke bawaan</button>
+          </div>
         </div>
 
         <div class="panel">
-          <div class="about-brand"><img src="assets/icon.png" alt=""><h2>Muse Hub</h2></div>
-          <p id="devVersion">Versi </p>
-          <p data-i18n="devBy">Dikembangkan oleh Pican Dev — Gege Vision</p>
-          <p data-i18n="devAbout">Muse Hub menampung banyak akun Muse dalam satu aplikasi desktop. Tiap akun masuk dengan sesinya sendiri, tersimpan lokal di PC ini dan terpisah dari akun lain, jadi berpindah akun tidak perlu keluar-masuk berulang kali.</p>
-          <p data-i18n="devPrivate">Aplikasi pribadi, bukan produk resmi Meta.</p>
+          <h2 data-i18n="metaTitle">Label Divisi &amp; Warna Aksen</h2>
+          <p data-i18n="metaBody">Label divisi dan warna aksen tiap akun tampil di sidebar dan Ruang Obrolan. Ubah di sini, simpan, dan tampilannya langsung ikut berubah — tidak perlu mulai ulang. Atur ulang mengembalikan label dan warna bawaan akun itu.</p>
+          <div id="metaEditorList"></div>
         </div>
 
         <div class="panel">
@@ -469,6 +504,12 @@
             <button class="btn small" id="langIdBtn">Bahasa Indonesia</button>
             <button class="btn small" id="langEnBtn">English</button>
           </div>
+        </div>
+
+        <div class="panel" id="logPanel">
+          <h2 data-i18n="logTitle">Catatan Pembaruan</h2>
+          <p data-i18n="logBody">Catatan perubahan Muse Hub dari versi ke versi. Di sini hanya dicatat perubahan yang berhasil dirilis. Versi yang terpasang di PC ini ditandai &ldquo;Versi kamu&rdquo;.</p>
+          <div id="changelogList"></div>
         </div>
 
         <div class="panel">
@@ -486,6 +527,14 @@
             <div class="krow"><span class="k"><kbd>Ctrl+T</kbd></span><span data-i18n="keysAdd">Menambah akun baru.</span></div>
             <div class="krow"><span class="k"><kbd>Enter</kbd> / <kbd>Esc</kbd></span><span data-i18n="keysRename">Saat mengganti nama akun, Enter menyimpan nama baru dan Esc membatalkan.</span></div>
           </div>
+        </div>
+
+        <div class="panel">
+          <div class="about-brand"><img src="assets/icon.png" alt=""><h2>Muse Hub</h2></div>
+          <p id="devVersion">Versi </p>
+          <p data-i18n="devBy">Dikembangkan oleh Pican Dev — Gege Vision</p>
+          <p data-i18n="devAbout">Muse Hub menampung banyak akun Muse dalam satu aplikasi desktop. Tiap akun masuk dengan sesinya sendiri, tersimpan lokal di PC ini dan terpisah dari akun lain, jadi berpindah akun tidak perlu keluar-masuk berulang kali.</p>
+          <p data-i18n="devPrivate">Aplikasi pribadi, bukan produk resmi Meta.</p>
         </div>
 
         <div class="panel">
@@ -541,12 +590,12 @@
       </section>
 
       <!-- ===== SESI AKUN ala layar Chat Hub ===== -->
-      <!-- ===== STOK KONTEN (v1.6.4) ===== -->
+      <!-- ===== PAPAN KERJA generik (v1.7; lahir sebagai Stok Konten di v1.6.4) ===== -->
       <section id="stockPage">
         <div class="hubhead">
-          <div class="mark"><span>&#127916;</span></div>
+          <div class="mark" id="boardMark"></div>
           <div>
-            <h1 data-i18n="stockTitle">Stok Konten</h1>
+            <h1 id="boardTitle">Stok Konten</h1>
             <div class="sub" id="stockSub">Isi Bank Konten kantor, tampil di sini</div>
           </div>
           <div class="sp">
@@ -559,7 +608,7 @@
       <!-- ===== DAFTAR SKILL (v1.6.4) ===== -->
       <section id="skillsPage">
         <div class="hubhead">
-          <div class="mark"><span>&#129513;</span></div>
+          <div class="mark"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3.6 12.6L12 17l8.4-4.4"/><path d="M3.6 16.6L12 21l8.4-4.4"/></svg></div>
           <div>
             <h1 data-i18n="skillsTitle">Daftar Skill</h1>
             <div class="sub" data-i18n="skillsSub">Kemampuan yang terpasang di kantor — kelihatan siapa bisa apa</div>
@@ -611,6 +660,14 @@
   const stockBodyEl = document.getElementById('stockBody');
   const skillsBodyEl = document.getElementById('skillsBody');
   const stockSubEl = document.getElementById('stockSub');
+  const boardNavEl = document.getElementById('boardNav');
+  const boardMarkEl = document.getElementById('boardMark');
+  const boardTitleEl = document.getElementById('boardTitle');
+  const hubSourcePathEl = document.getElementById('hubSourcePath');
+  const hubSourceKindEl = document.getElementById('hubSourceKind');
+  const hubSourcePickBtnEl = document.getElementById('hubSourcePickBtn');
+  const hubSourceResetBtnEl = document.getElementById('hubSourceResetBtn');
+  const metaEditorListEl = document.getElementById('metaEditorList');
   const stockRefreshBtnEl = document.getElementById('stockRefreshBtn');
   const skillsRefreshBtnEl = document.getElementById('skillsRefreshBtn');
   const roomEl = document.getElementById('roomPage');
@@ -970,22 +1027,28 @@
     rowsEl.innerHTML = '';
     for (const acct of state.accounts) {
       const st = statusOf(acct);
+      // Card layout (v1.7): same information the old list row carried —
+      // face, name, division label, login status, last-opened line,
+      // token block, status chip, open button — arranged as a compact
+      // card so the .rows grid fits every account on one screen.
       const row = document.createElement('div');
       row.className = 'rowitem';
-      row.appendChild(faceEl(acct));
-      const tx = document.createElement('div');
+      const top = document.createElement('div');
+      top.className = 'htop';
+      top.appendChild(faceEl(acct));
+      const who = document.createElement('div');
+      who.className = 'who';
       const nm = document.createElement('div');
       nm.className = 'nm';
       nm.textContent = acct.name;
-      const ds = document.createElement('div');
-      ds.className = 'ds';
-      ds.textContent = st.label + ' \u00B7 ' + lastOpenedLabel(acct);
-      tx.appendChild(nm);
-      tx.appendChild(ds);
-      tx.appendChild(tokenBlock(acct));
-      row.appendChild(tx);
-      const end = document.createElement('div');
-      end.className = 'end';
+      who.appendChild(nm);
+      if (acct.role) {
+        const rl = document.createElement('div');
+        rl.className = 'role';
+        rl.textContent = acct.role;
+        who.appendChild(rl);
+      }
+      top.appendChild(who);
       const chip = document.createElement('span');
       if (acct.unread > 0) {
         chip.className = 'chip bad';
@@ -1000,13 +1063,24 @@
         chip.className = 'chip gray';
         chip.textContent = t('chipNothingNew');
       }
+      const end = document.createElement('div');
+      end.className = 'end';
       end.appendChild(chip);
+      top.appendChild(end);
+      row.appendChild(top);
+      const ds = document.createElement('div');
+      ds.className = 'ds';
+      ds.textContent = st.label + ' \u00B7 ' + lastOpenedLabel(acct);
+      row.appendChild(ds);
+      row.appendChild(tokenBlock(acct));
+      const foot = document.createElement('div');
+      foot.className = 'hfoot';
       const open = document.createElement('button');
       open.className = 'btn small primary';
       open.textContent = acct.needsLogin ? t('openLoginBtn') : t('openBtn');
       open.addEventListener('click', (ev) => { ev.stopPropagation(); window.museMulti.switchTo(acct.id); });
-      end.appendChild(open);
-      row.appendChild(end);
+      foot.appendChild(open);
+      row.appendChild(foot);
       row.addEventListener('click', () => window.museMulti.switchTo(acct.id));
       row.addEventListener('contextmenu', (ev) => {
         ev.preventDefault();
@@ -1224,7 +1298,78 @@
       b.disabled = !releasesUrl;
       b.onclick = releasesUrl ? () => window.museMulti.openUrl(releasesUrl) : null;
     }
+    renderHubSource();
+    renderMetaEditor();
     renderChangelog();
+  }
+
+  // v1.7 Settings: the board data source line. The path itself comes
+  // from the main process state; picking or resetting goes through
+  // the IPC pair and re-reads the boards afterwards.
+  function renderHubSource() {
+    if (!hubSourcePathEl) return;
+    const src = state.hubSource || { path: '', isDefault: true };
+    hubSourcePathEl.textContent = src.path || '';
+    hubSourceKindEl.textContent = src.isDefault ? t('boardSourceDefault') : t('boardSourceCustom');
+    hubSourceResetBtnEl.disabled = Boolean(src.isDefault);
+  }
+
+  // v1.7 Settings: the division label + accent editor, one row per
+  // account. Rebuilt only when the account meta signature changes,
+  // so a state push never wipes a half-typed label.
+  let metaEditorSig = '';
+  function renderMetaEditor() {
+    if (!metaEditorListEl) return;
+    const sig = state.lang + '|' + state.accounts.map(a => a.id + ':' + a.role + ':' + a.accent + ':' + (a.metaCustom ? 1 : 0)).join(',');
+    if (sig === metaEditorSig) return;
+    metaEditorSig = sig;
+    metaEditorListEl.innerHTML = '';
+    for (const a of state.accounts) {
+      const row = el('div', 'metarow');
+      const nm = el('div', 'mname');
+      const dot = el('span', 'mdot');
+      dot.style.background = a.accent || '#2f6fed';
+      nm.appendChild(dot);
+      nm.appendChild(document.createTextNode(a.name));
+      row.appendChild(nm);
+      const roleField = el('label', 'mfield grow');
+      roleField.appendChild(el('span', null, t('metaRoleLabel')));
+      const roleInput = document.createElement('input');
+      roleInput.type = 'text';
+      roleInput.value = a.role || '';
+      roleInput.maxLength = 60;
+      roleField.appendChild(roleInput);
+      row.appendChild(roleField);
+      const accField = el('label', 'mfield');
+      accField.appendChild(el('span', null, t('metaAccentLabel')));
+      const accInput = document.createElement('input');
+      accInput.type = 'color';
+      accInput.value = /^#[0-9a-fA-F]{6}$/.test(a.accent || '') ? a.accent : '#2f6fed';
+      accField.appendChild(accInput);
+      row.appendChild(accField);
+      const saveBtn = el('button', 'btn small', t('metaSave'));
+      saveBtn.addEventListener('click', async () => {
+        saveBtn.disabled = true;
+        try {
+          const res = await window.museMulti.setAccountMeta(a.id, roleInput.value, accInput.value);
+          if (res && res.ok) {
+            const note = el('span', 'msaved', t('metaSaved'));
+            row.appendChild(note);
+            setTimeout(() => { note.remove(); }, 2500);
+          }
+        } catch (_) { /* the row simply stays unsaved */ }
+        saveBtn.disabled = false;
+      });
+      row.appendChild(saveBtn);
+      const resetBtn = el('button', 'btn small', t('metaReset'));
+      resetBtn.disabled = !a.metaCustom;
+      resetBtn.addEventListener('click', async () => {
+        resetBtn.disabled = true;
+        try { await window.museMulti.resetAccountMeta(a.id); } catch (_) {}
+      });
+      row.appendChild(resetBtn);
+      metaEditorListEl.appendChild(row);
+    }
   }
 
   // Catatan Pembaruan (v1.5.7): rendered from the curated data file
@@ -1611,6 +1756,12 @@
   let hubLoading = false;
   let hubData = null;
   let hubPending = {};
+  // v1.7: generic boards. hubPendingBoard keys "board:item" ->
+  // the recorded decision still waiting for a consumer; activeBoardId
+  // is shell state (the main process only knows the one boards page).
+  let hubPendingBoard = {};
+  let activeBoardId = null;
+  let boardNavSig = '';
 
   function el(tag, cls, text) {
     const n = document.createElement(tag);
@@ -1626,10 +1777,75 @@
       const res = await window.museMulti.getHubData();
       hubData = res && res.data ? res.data : null;
       hubPending = (res && res.pending) || {};
+      hubPendingBoard = (res && res.pendingBoard) || {};
       hubLoaded = true;
     } catch (_) { /* keep whatever we had */ }
     hubLoading = false;
     render();
+  }
+
+  // Board icons: the data names an icon, the shell owns the drawing
+  // (inline SVG line marks, the v1.7 mock's set). An unknown name
+  // falls back to the grid mark — never an emoji.
+  const BOARD_ICON_PATHS = {
+    film: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14M3 10h5M3 14h5M16 10h5M16 14h5"/>',
+    image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3.5 17.5L9 12l3 3 3-3 5.5 5.5"/>',
+    chart: '<path d="M3 21h18"/><path d="M7 21v-7M12 21V5M17 21v-11"/>',
+    book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
+    grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+    layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3.6 12.6L12 17l8.4-4.4"/><path d="M3.6 16.6L12 21l8.4-4.4"/>',
+  };
+  const BOARD_ICONS = {};
+  for (const k of Object.keys(BOARD_ICON_PATHS)) {
+    BOARD_ICONS[k] = (size) => '<svg class="ic" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + BOARD_ICON_PATHS[k] + '</svg>';
+  }
+  function boardIcon(name, size) {
+    const f = BOARD_ICONS[name] || BOARD_ICONS.grid;
+    return f(size || 17);
+  }
+
+  function langText(idText, enText) {
+    return state.lang === 'en' ? (enText || idText || '') : (idText || '');
+  }
+  function boardName(b) { return langText(b.name_id, b.name_en); }
+
+  function activeBoard() {
+    if (!hubData || !Array.isArray(hubData.boards) || !hubData.boards.length) return null;
+    return hubData.boards.find(b => b.id === activeBoardId) || hubData.boards[0];
+  }
+
+  function boardAwaitCount(b) {
+    return b.awaiting.filter(i => !hubPendingBoard[b.id + ':' + i.id]).length;
+  }
+
+  // The PAPAN KERJA sidebar section, built from the board data: one
+  // anchor per board, its data-driven icon and name, and a red badge
+  // counting the items still waiting for a decision. Rebuilt only
+  // when its signature changes, so state pushes do not flicker it.
+  function renderBoardNav() {
+    if (!boardNavEl) return;
+    const boards = hubData && Array.isArray(hubData.boards) && hubData.boards.length
+      ? hubData.boards
+      : [{ id: 'stok-konten', name_id: 'Stok Konten', name_en: 'Content Stock', icon: 'film', awaiting: [] }];
+    const onStock = state.activeId === 'stock';
+    const sig = state.lang + '|' + onStock + '|' + (activeBoard() || {}).id + '|'
+      + boards.map(b => b.id + ':' + boardAwaitCount(b)).join(',');
+    if (sig === boardNavSig) return;
+    boardNavSig = sig;
+    boardNavEl.innerHTML = '';
+    for (const b of boards) {
+      const a = el('a');
+      a.dataset.board = b.id;
+      if (b.id === 'stok-konten') a.id = 'navStock';
+      if (onStock && activeBoard() && b.id === activeBoard().id) a.classList.add('on');
+      const ic = el('span');
+      ic.innerHTML = boardIcon(b.icon, 17);
+      a.appendChild(ic);
+      a.appendChild(el('span', 'bname', boardName(b)));
+      const n = boardAwaitCount(b);
+      if (n > 0) a.appendChild(el('span', 'bcnt', String(n)));
+      boardNavEl.appendChild(a);
+    }
   }
 
   function hubWhenLabel(iso) {
@@ -1641,144 +1857,171 @@
     return '';
   }
 
-  function hubSlotLabel(iso) {
-    if (!HUB || !iso) return '';
-    const p = HUB.planLabel(iso, Date.now());
-    if (p.kind === 'today') return p.time;
-    if (p.kind === 'tomorrow') return t('stockTomorrow') + ' ' + p.time;
-    if (p.kind === 'date') return p.day + '/' + p.month + ' ' + p.time;
-    return '';
-  }
-
-  function hubPill(v) {
-    if (v.on_hold) return { cls: 'tahan', text: t('stockPillHeld') };
-    if (v.status === 'awaiting_verdict') return { cls: 'jadwal', text: t('stockPillAwaiting') };
-    if (v.scheduled) return { cls: 'jadwal', text: t('stockPillScheduled') };
-    if (v.status === 'in_production') return { cls: 'produksi', text: t('stockPillProduction') };
-    if (v.status === 'script') return { cls: 'produksi', text: t('stockPillScript') };
-    if (v.status === 'queued') return { cls: 'siap', text: t('stockPillQueued') };
-    return { cls: 'siap', text: t('stockPillReady') };
-  }
-
+  // The generic board renderer (v1.7). renderStock keeps its name —
+  // it renders whichever board is active, entirely from the board's
+  // own data: header name + icon, summary chips, the awaiting
+  // section with its data-configured decision buttons, then the
+  // groups. The Stok Konten board renders exactly what v1.6.4
+  // rendered, because its exporter emits the same content in the
+  // generic shape.
   function renderStock() {
     if (!hubLoaded) { loadHubData(); }
     stockBodyEl.innerHTML = '';
-    if (!hubData) {
-      const box = el('div', 'hubempty');
-      box.appendChild(el('h2', null, t('stockNoData')));
-      box.appendChild(el('p', null, t('stockNoDataHint')));
-      stockBodyEl.appendChild(box);
+    const board = activeBoard();
+    if (!hubData || !board) {
+      boardTitleEl.textContent = t('stockTitle');
+      if (boardMarkEl) boardMarkEl.innerHTML = boardIcon('film', 24);
       stockSubEl.textContent = t('stockSubPlain');
+      const box = el('div', 'hubempty');
+      box.appendChild(el('h2', null, t('boardNoData')));
+      box.appendChild(el('p', null, t('boardNoDataHint')));
+      stockBodyEl.appendChild(box);
       return;
     }
-    stockSubEl.textContent = t('stockSub', { when: hubWhenLabel(hubData.exported_at) });
-    const s = HUB ? HUB.summarize(hubData) : { ready: 0, scheduled: 0, awaiting: 0, on_hold: 0 };
-    const stats = el('div', 'hstats');
-    const chip = (cls, num, label) => {
-      const c = el('div', 'hstat ' + cls);
-      c.appendChild(el('b', null, String(num)));
-      c.appendChild(el('span', null, label));
-      return c;
-    };
-    stats.appendChild(chip('blue', s.ready, t('stockReady')));
-    stats.appendChild(chip('green', s.scheduled, t('stockScheduled')));
-    stats.appendChild(chip('amber', s.awaiting, t('stockAwaiting')));
-    stats.appendChild(chip('red', s.on_hold, t('stockHeld')));
-    stockBodyEl.appendChild(stats);
+    if (boardMarkEl) boardMarkEl.innerHTML = boardIcon(board.icon, 24);
+    boardTitleEl.textContent = boardName(board);
+    const subBase = langText(board.sub_id, board.sub_en);
+    const when = hubWhenLabel(hubData.exported_at);
+    stockSubEl.textContent = subBase + (when ? ' · ' + t('boardUpdated', { when }) : '');
+
+    if (board.summary.length) {
+      const stats = el('div', 'hstats');
+      for (const c of board.summary) {
+        const chipEl = el('div', 'hstat ' + c.tone);
+        chipEl.appendChild(el('b', null, String(c.value)));
+        chipEl.appendChild(el('span', null, langText(c.label_id, c.label_en)));
+        stats.appendChild(chipEl);
+      }
+      stockBodyEl.appendChild(stats);
+    }
 
     const lbl = el('div', 'seclbl');
-    lbl.appendChild(el('b', null, t('stockAwaitTitle')));
-    lbl.appendChild(el('span', null, '— ' + t('stockAwaitHint')));
+    lbl.appendChild(el('b', null, langText(board.awaiting_title_id, board.awaiting_title_en)));
+    lbl.appendChild(el('span', null, '— ' + t('boardAwaitHint')));
     stockBodyEl.appendChild(lbl);
-    if (!hubData.awaiting.length) {
-      stockBodyEl.appendChild(el('p', 'hubnote', t('stockAwaitEmpty')));
+    if (!board.awaiting.length) {
+      const empty = langText(board.awaiting_empty_id, board.awaiting_empty_en);
+      if (empty) stockBodyEl.appendChild(el('p', 'hubnote', empty));
     } else {
       const row = el('div', 'accrow');
-      for (const v of hubData.awaiting) row.appendChild(hubAccCard(v));
+      for (const item of board.awaiting) row.appendChild(boardCard(board, item));
       stockBodyEl.appendChild(row);
     }
 
-    const lbl2 = el('div', 'seclbl plain');
-    lbl2.appendChild(el('b', null, t('stockChannelsTitle')));
-    lbl2.appendChild(el('span', null, '— ' + t('stockChannelsSub')));
-    stockBodyEl.appendChild(lbl2);
-    const chans = el('div', 'chans');
-    for (const ch of hubData.channels) {
-      const crow = el('div', 'crow');
-      const cn = el('div', 'cname');
-      cn.appendChild(el('b', null, ch.name));
-      const times = [];
-      for (const v of ch.pipeline) {
-        const p = HUB ? HUB.planLabel(v.planned_at, Date.now()) : { kind: 'none' };
-        if (p.kind !== 'none' && !times.includes(p.time)) times.push(p.time);
-      }
-      cn.appendChild(el('span', null, times.length ? times.sort().join(' · ') : (ch.daily_target ? t('stockPerDay', { n: ch.daily_target }) : '')));
-      crow.appendChild(cn);
-      const vids = el('div', 'vids');
-      if (!ch.pipeline.length) vids.appendChild(el('span', 'slot', t('stockChannelEmpty')));
-      for (const v of ch.pipeline) {
-        const chipEl = el('div', 'vid');
-        chipEl.appendChild(el('span', 'vt', v.title));
-        const slot = hubSlotLabel(v.planned_at);
-        if (slot) chipEl.appendChild(el('span', 'slot', slot));
-        const pill = hubPill(v);
-        chipEl.appendChild(el('span', 'pill ' + pill.cls, pill.text));
-        vids.appendChild(chipEl);
-      }
-      crow.appendChild(vids);
-      chans.appendChild(crow);
+    const groupsTitle = langText(board.groups_title_id, board.groups_title_en);
+    if (groupsTitle) {
+      const gl0 = el('div', 'seclbl plain');
+      gl0.appendChild(el('b', null, groupsTitle));
+      const gs0 = langText(board.groups_sub_id, board.groups_sub_en);
+      if (gs0) gl0.appendChild(el('span', null, '— ' + gs0));
+      stockBodyEl.appendChild(gl0);
     }
-    stockBodyEl.appendChild(chans);
-    stockBodyEl.appendChild(el('p', 'hubnote', t('stockFoot')));
+    for (const g of board.groups) {
+      const gsub = langText(g.sub_id, g.sub_en);
+      // 'chips' groups carry their title on the row itself (the stock
+      // board's channel rows under one shared heading); 'rows' groups
+      // get their own section label (the microstock sections).
+      if (g.layout !== 'chips') {
+        const gl = el('div', 'seclbl plain');
+        gl.appendChild(el('b', null, langText(g.title_id, g.title_en)));
+        if (gsub) gl.appendChild(el('span', null, '— ' + gsub));
+        stockBodyEl.appendChild(gl);
+      }
+      const chans = el('div', 'chans');
+      if (g.layout === 'chips') {
+        const crow = el('div', 'crow');
+        const cn = el('div', 'cname');
+        cn.appendChild(el('b', null, langText(g.title_id, g.title_en)));
+        cn.appendChild(el('span', null, gsub));
+        crow.appendChild(cn);
+        const vids = el('div', 'vids');
+        if (!g.items.length) vids.appendChild(el('span', 'slot', t('stockChannelEmpty')));
+        for (const item of g.items) vids.appendChild(boardVidChip(item));
+        crow.appendChild(vids);
+        chans.appendChild(crow);
+      } else {
+        for (const item of g.items) {
+          const crow = el('div', 'crow');
+          const cn = el('div', 'cname');
+          cn.appendChild(el('b', null, langText(item.title, item.title_en)));
+          const det = langText(item.detail_id, item.detail_en);
+          if (det) cn.appendChild(el('span', null, det));
+          crow.appendChild(cn);
+          const vids = el('div', 'vids');
+          for (const chip of item.chips) {
+            const v = el('div', 'vid');
+            v.appendChild(el('span', 'pill ' + chip.tone, langText(chip.label_id, chip.label_en)));
+            vids.appendChild(v);
+          }
+          crow.appendChild(vids);
+          chans.appendChild(crow);
+        }
+      }
+      stockBodyEl.appendChild(chans);
+    }
+
+    const foot = langText(board.foot_id, board.foot_en);
+    if (foot) stockBodyEl.appendChild(el('p', 'hubnote', foot));
   }
 
-  function hubAccCard(v) {
-    const card = el('div', 'acccard' + (v.on_hold ? ' held' : ''));
-    const top = el('div', 'top');
-    top.appendChild(el('span', 'htag', v.channel_name || ''));
-    top.appendChild(el('span', 'htag', v.format === 'shorts' ? t('stockFormatShort') : t('stockFormatLong')));
-    if (v.on_hold) top.appendChild(el('span', 'htag red', t('stockHeldTag')));
-    card.appendChild(top);
-    card.appendChild(el('h3', null, v.title));
-    const meta = el('div', 'meta');
-    if (v.on_hold) {
-      const warn = el('span', 'warn', t('stockHeldWarn'));
-      meta.appendChild(warn);
-      meta.appendChild(document.createTextNode(' '));
+  function boardVidChip(item) {
+    const chipEl = el('div', 'vid');
+    chipEl.appendChild(el('span', 'vt', langText(item.title, item.title_en)));
+    for (const chip of item.chips) {
+      const label = langText(chip.label_id, chip.label_en);
+      if (!label) continue;
+      if (chip.tone === 'slot') chipEl.appendChild(el('span', 'slot', label));
+      else chipEl.appendChild(el('span', 'pill ' + chip.tone, label));
     }
-    const slot = hubSlotLabel(v.planned_at);
-    meta.appendChild(document.createTextNode(
-      (v.arc_name ? v.arc_name + (v.arc_part ? ' · Part ' + v.arc_part : '') + ' · ' : '')
-      + (slot ? t('stockSlotLabel', { slot }) : t('stockNoSlot'))));
-    card.appendChild(meta);
+    return chipEl;
+  }
+
+  function boardCard(board, item) {
+    const card = el('div', 'acccard' + (item.locked ? ' held' : ''));
+    if (item.tags.length) {
+      const top = el('div', 'top');
+      for (const tag of item.tags) {
+        const tagText = langText(tag.text, tag.text_en);
+        if (!tagText) continue;
+        top.appendChild(el('span', 'htag' + (tag.tone === 'red' ? ' red' : ''), tagText));
+      }
+      card.appendChild(top);
+    }
+    card.appendChild(el('h3', null, langText(item.title, item.title_en)));
+    const detail = langText(item.detail_id, item.detail_en);
+    if (detail) card.appendChild(el('div', 'meta', detail));
+    const lockNote = langText(item.lock_note_id, item.lock_note_en);
+    if (item.locked && lockNote) card.appendChild(el('div', 'meta warn', lockNote));
     const row = el('div', 'row');
-    const pending = hubPending[String(v.id)];
+    const pending = hubPendingBoard[board.id + ':' + item.id];
     if (pending) {
-      row.appendChild(el('span', 'recorded', t('stockDecisionRecorded')));
+      row.appendChild(el('span', 'recorded', t('boardRecorded')));
     } else {
-      const mk = (decision, label, go) => {
-        const b = el('button', 'abtn' + (go ? ' go' : ''), label);
-        const allowed = HUB ? HUB.canDecide(v, decision) : decision !== 'acc' || !v.on_hold;
+      board.decisions.forEach((d, idx) => {
+        const b = el('button', 'abtn' + (idx === 0 ? ' go' : ''), langText(d.label_id, d.label_en));
+        const allowed = HUB ? HUB.canDecideBoard(board, item, d.id) : !item.locked;
         if (!allowed) { b.classList.add('off'); b.disabled = true; }
         b.addEventListener('click', async () => {
           b.disabled = true;
           try {
-            const res = await window.museMulti.decideHub(v.id, decision);
-            if (res && res.ok) { hubPending = res.pending || hubPending; }
+            const res = await window.museMulti.decideHub(board.id, item.id, d.id);
+            if (res && res.ok) {
+              hubPendingBoard = res.pendingBoard || hubPendingBoard;
+              hubPending = res.pending || hubPending;
+            }
           } catch (_) { /* the card simply stays undecided */ }
           render();
         });
-        return b;
-      };
-      row.appendChild(mk('acc', t('stockDecisionAcc'), true));
-      row.appendChild(mk('revisi', t('stockDecisionRevise'), false));
-      row.appendChild(mk('tunda', t('stockDecisionPostpone'), false));
+        row.appendChild(b);
+      });
     }
     card.appendChild(row);
     return card;
   }
 
-  const SKILL_ICONS = { video: '\uD83C\uDF9E\uFE0F', microstock: '\uD83D\uDDBC\uFE0F', penerbitan: '\uD83D\uDCDA', trading: '\uD83D\uDCC8', umum: '\uD83D\uDDC2\uFE0F' };
+  // Skill group icons ride the same SVG line set as the boards
+  // (v1.7 icon sweep — no emoji anywhere in the hub panels).
+  const SKILL_ICONS = { video: 'film', microstock: 'image', penerbitan: 'book', trading: 'chart', umum: 'layers' };
 
   function renderSkills() {
     if (!hubLoaded) { loadHubData(); }
@@ -1805,7 +2048,9 @@
     for (const g of sk.groups) {
       const card = el('div', 'grp' + (g.id === 'umum' ? ' wide' : ''));
       const top = el('div', 'top');
-      top.appendChild(el('div', 'ic', SKILL_ICONS[g.id] || '\uD83E\uDDE9'));
+      const icEl = el('div', 'ic');
+      icEl.innerHTML = boardIcon(SKILL_ICONS[g.id] || 'layers', 17);
+      top.appendChild(icEl);
       top.appendChild(el('h3', null, state.lang === 'en' ? g.name_en : g.name_id));
       top.appendChild(el('span', 'cnt', t('skillsCount', { n: g.count })));
       card.appendChild(top);
@@ -1841,7 +2086,7 @@
     navRoomBadgeEl.style.display = roomUnread > 0 ? '' : 'none';
     navRoomBadgeEl.textContent = roomUnread > 99 ? '99+' : String(roomUnread);
     navSettingsEl.classList.toggle('on', onSettings);
-    navStockEl.classList.toggle('on', onStock);
+    renderBoardNav();
     navSkillsEl.classList.toggle('on', onSkills);
     homeEl.classList.toggle('show', onHome);
     sessionEl.classList.toggle('show', onSession);
@@ -1870,7 +2115,14 @@
     if (target) window.museMulti.switchTo(target);
   });
   navRoomEl.addEventListener('click', () => window.museMulti.switchTo('room'));
-  navStockEl.addEventListener('click', () => window.museMulti.switchTo('stock'));
+  boardNavEl.addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-board]');
+    if (!a) return;
+    activeBoardId = a.dataset.board;
+    boardNavSig = '';
+    window.museMulti.switchTo('stock');
+    render();
+  });
   navSkillsEl.addEventListener('click', () => window.museMulti.switchTo('skills'));
   navSettingsEl.addEventListener('click', () => window.museMulti.switchTo('settings'));
   async function refreshHubPanels(btn) {
@@ -1884,6 +2136,23 @@
   }
   stockRefreshBtnEl.addEventListener('click', (ev) => refreshHubPanels(ev.currentTarget));
   skillsRefreshBtnEl.addEventListener('click', (ev) => refreshHubPanels(ev.currentTarget));
+  hubSourcePickBtnEl.addEventListener('click', async () => {
+    hubSourcePickBtnEl.disabled = true;
+    try {
+      const res = await window.museMulti.pickHubSource();
+      if (res && res.ok) { hubLoaded = false; await loadHubData(); }
+    } catch (_) { /* a failed pick keeps the current source */ }
+    hubSourcePickBtnEl.disabled = false;
+    render();
+  });
+  hubSourceResetBtnEl.addEventListener('click', async () => {
+    hubSourceResetBtnEl.disabled = true;
+    try {
+      const res = await window.museMulti.resetHubSource();
+      if (res && res.ok) { hubLoaded = false; await loadHubData(); }
+    } catch (_) { /* a failed reset keeps the current source */ }
+    render();
+  });
   document.querySelectorAll('.socbtn').forEach(b => {
     b.addEventListener('click', () => window.museMulti.openUrl(b.getAttribute('data-url')));
   });
@@ -1962,6 +2231,9 @@
   });
   setUpdOpen.addEventListener('click', () => window.museMulti.openUpdate());
   render();
+  // Load the board data once at startup so the PAPAN KERJA nav lists
+  // every board from the start, not only after a board page is opened.
+  loadHubData();
 </script>
 </body>
 </html>
