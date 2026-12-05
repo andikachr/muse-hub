@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('museMulti', {
   cancelRoomSend: () => ipcRenderer.invoke('room:cancel'),
   clearRoom: () => ipcRenderer.invoke('room:clear'),
   exportRoom: () => ipcRenderer.invoke('room:export'),
+  getHubData: () => ipcRenderer.invoke('hub:get'),
+  decideHub: (videoId, decision) => ipcRenderer.invoke('hub:decide', { videoId, decision }),
   openUrl: (url) => ipcRenderer.invoke('app:open-url', url),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   openUpdate: () => ipcRenderer.invoke('update:open'),

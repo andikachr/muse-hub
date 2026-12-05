@@ -17,6 +17,7 @@ const roomChat = require('./lib/room-chat');
 const roomSend = require('./lib/room-send');
 const roomThreadsLib = require('./lib/room-threads');
 const accountMeta = require('./lib/account-meta');
+const hubDataLib = require('./lib/hub-data');
 const quotaWarn = require('./lib/quota-warn');
 const i18n = require('./lib/i18n');
 
@@ -718,6 +719,66 @@ function clearRoomData() {
   saveRoomThreads();
   sendState();
 }
+// ---------- Hub data panels (v1.6.4) ----------
+// Stok Konten + Daftar Skill render hub-data.json from userData: a
+// compact export of the office Bank Konten board and the installed
+// skill catalogue, produced on the office VM and pushed to this PC
+// by the hub sync job. The VM accepts no inbound connections, so the
+// Hub never fetches anything itself — it reads the newest pushed
+// copy, and the panel's refresh button simply re-reads the file.
+// Decisions from the Menunggu ACC cards go the other way: appended
+// to hub-decisions-out.jsonl here, picked up by the same sync job,
+// applied to Bank Konten on the VM, and acknowledged back through
+// hub-decisions-ack.json. The pure shapes live in lib/hub-data.js.
+function hubDataPath() {
+  return path.join(app.getPath('userData'), 'hub-data.json');
+}
+function hubOutboxPath() {
+  return path.join(app.getPath('userData'), 'hub-decisions-out.jsonl');
+}
+function hubAckPath() {
+  return path.join(app.getPath('userData'), 'hub-decisions-ack.json');
+}
+function readHubAckIds() {
+  try {
+    const ack = JSON.parse(fs.readFileSync(hubAckPath(), 'utf8'));
+    if (ack && Array.isArray(ack.applied)) return ack.applied.filter(x => typeof x === 'string');
+  } catch (_) { /* no ack file yet: nothing applied */ }
+  return [];
+}
+function readHubState() {
+  let data = null;
+  try { data = hubDataLib.parseHubData(fs.readFileSync(hubDataPath(), 'utf8')); } catch (_) { data = null; }
+  let rows = [];
+  try { rows = hubDataLib.parseOutbox(fs.readFileSync(hubOutboxPath(), 'utf8')); } catch (_) { rows = []; }
+  return { data, pending: hubDataLib.pendingMap(rows, readHubAckIds()) };
+}
+let hubDecisionSeq = 0;
+function appendHubDecision(videoId, decision) {
+  const item = { on_hold: false };
+  // The held-arc ACC block is enforced here too, not only in the
+  // shell: look the video up in the current export first.
+  const { data } = readHubState();
+  if (data) {
+    const found = data.awaiting.find(v => v.id === videoId);
+    if (found) item.on_hold = found.on_hold;
+  }
+  if (!hubDataLib.canDecide(item, decision)) return { ok: false, reason: 'blocked' };
+  hubDecisionSeq += 1;
+  const entry = {
+    decision_id: 'hd-' + Date.now().toString(36) + '-' + hubDecisionSeq,
+    video_id: videoId,
+    decision,
+    at: new Date().toISOString(),
+  };
+  try {
+    fs.appendFileSync(hubOutboxPath(), JSON.stringify(entry) + '\n');
+  } catch (_) {
+    return { ok: false, reason: 'error' };
+  }
+  return { ok: true, pending: readHubState().pending };
+}
+
 // A URL worth remembering as the room thread: a real conversation
 // route — never the /thread/new creation page itself.
 function isRoomThreadUrl(url) {
@@ -1202,10 +1263,11 @@ function createView(acct) {
   return view;
 }
 function switchTo(id) {
-  if (id === 'settings' || id === 'room') {
-    // The settings page and the room live only in the shell: no account
-    // view matches them, so layout() hides every view. lastSessionId is
-    // untouched — "Sesi akun" still returns to the most recent account.
+  if (id === 'settings' || id === 'room' || id === 'stock' || id === 'skills') {
+    // The settings page, the room, and the two hub data panels live
+    // only in the shell: no account view matches them, so layout()
+    // hides every view. lastSessionId is untouched — "Sesi akun"
+    // still returns to the most recent account.
     activeId = id;
     if (id === 'room') roomUnread = 0; // opening the room reads it
     layout();
@@ -2057,6 +2119,25 @@ function maybeScreenshot() {
         win.webContents.send('accounts:rename-request', activeId);
         await new Promise(r => setTimeout(r, 800));
       }
+      if (process.env.MUSE_MULTI_TEST_HUB) {
+        // Smoke hook for the v1.6.4 panels: open the requested panel
+        // ('stock' or 'skills') and record what the data layer sees,
+        // so the capture proves the panel rendered the pushed export.
+        const target = process.env.MUSE_MULTI_TEST_HUB === 'skills' ? 'skills' : 'stock';
+        switchTo(target);
+        await new Promise(r => setTimeout(r, 1500));
+        try {
+          const hs = readHubState();
+          fs.writeFileSync(out + '.hub.json', JSON.stringify({
+            panel: target,
+            hasData: !!hs.data,
+            exported_at: hs.data ? hs.data.exported_at : null,
+            summary: hs.data ? hubDataLib.summarize(hs.data) : null,
+            skillTotal: hs.data ? hs.data.skills.total : null,
+            pending: Object.keys(hs.pending).length,
+          }, null, 2));
+        } catch (_) {}
+      }
       const shell = await win.webContents.capturePage();
       fs.writeFileSync(out.replace(/\.png$/, '-shell.png'), shell.toPNG());
       const active = views.get(activeId);
@@ -2191,6 +2272,18 @@ app.whenReady().then(() => {
     } catch (_) {
       return { ok: false, reason: 'error' };
     }
+  });
+  // Hub data panels (v1.6.4): the shell reads the newest pushed
+  // export and records ACC decisions into the outbox (see the hub
+  // helpers above). Reading is a plain file read — no network.
+  ipcMain.handle('hub:get', () => readHubState());
+  ipcMain.handle('hub:decide', (_e, payload) => {
+    const videoId = payload && Number(payload.videoId);
+    const decision = payload && payload.decision;
+    if (!Number.isFinite(videoId) || !hubDataLib.DECISIONS.includes(decision)) {
+      return { ok: false, reason: 'invalid' };
+    }
+    return appendHubDecision(videoId, decision);
   });
   // External links from the settings page: https only, and only the
   // handful of hosts the shell itself names. Anything else is refused.

@@ -252,6 +252,72 @@
   #roomStatus { font-size:12.5px; color:var(--mut); margin-top:8px; min-height:16px; flex:none; }
 
   /* ---------- Sesi akun (ala layar Chat Hub) ---------- */
+  /* ---------- Panel data hub (Stok Konten + Daftar Skill, v1.6.4) ---------- */
+  .nav .newtag { margin-left:auto; font-size:10px; font-weight:700; color:var(--accent); border:1px solid var(--accent); padding:1px 6px; border-radius:8px; }
+  #stockPage, #skillsPage { flex:1; overflow-y:auto; padding:20px 26px 28px; display:none; }
+  #stockPage.show, #skillsPage.show { display:block; }
+  .hubhead { display:flex; align-items:center; gap:12px; }
+  .hubhead .mark { width:40px; height:40px; border-radius:11px; background:var(--accent); display:flex; align-items:center; justify-content:center; font-size:20px; flex:none; }
+  .hubhead h1 { font-size:21px; font-weight:700; }
+  .hubhead .sub { color:var(--sub); font-size:13px; margin-top:2px; }
+  .hubhead .sp { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  .hstats { display:flex; gap:10px; margin-top:16px; }
+  .hstat { flex:1; background:var(--panel); border-radius:12px; box-shadow:var(--shadow); padding:11px 14px; display:flex; align-items:baseline; gap:9px; }
+  .hstat b { font-size:22px; }
+  .hstat span { color:var(--sub); font-size:13px; }
+  .hstat.blue b { color:var(--accent); } .hstat.green b { color:#3fb950; } .hstat.amber b { color:#e8b93e; } .hstat.red b { color:#ff7b72; }
+  .seclbl { margin-top:18px; margin-bottom:9px; font-size:12px; letter-spacing:.07em; color:var(--sub); display:flex; align-items:center; gap:8px; }
+  .seclbl b { color:#e8b93e; font-size:13px; letter-spacing:.02em; }
+  .seclbl.plain b { color:var(--txt); }
+  .accrow { display:flex; gap:12px; flex-wrap:wrap; }
+  .acccard { flex:1 1 340px; background:var(--panel); border-radius:14px; box-shadow:var(--shadow); padding:14px 16px 13px; }
+  .acccard.held { box-shadow:var(--shadow), inset 0 0 0 1px #5a2b2e; border-left:4px solid #e5484d; }
+  .acccard .top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .htag { font-size:11px; font-weight:700; color:var(--accent); background:var(--panel2); box-shadow:inset 0 0 0 1px var(--line); padding:2.5px 8px; border-radius:8px; text-transform:uppercase; }
+  .htag.red { color:#ff7b72; }
+  .acccard h3 { font-size:16px; margin-top:8px; }
+  .acccard .meta { color:var(--sub); font-size:12.5px; margin-top:4px; line-height:1.45; }
+  .acccard .meta .warn { color:#ff7b72; }
+  .acccard .row { display:flex; gap:8px; margin-top:12px; align-items:center; flex-wrap:wrap; }
+  .abtn { padding:7px 16px; border-radius:9px; font-size:13px; font-weight:600; border:1px solid var(--line); background:var(--panel2); color:var(--txt); cursor:pointer; }
+  .abtn.go { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .abtn.off { opacity:.45; cursor:default; }
+  .abtn:disabled { opacity:.45; cursor:default; }
+  .recorded { font-size:12px; color:#3fb950; font-weight:600; }
+  .chans { display:flex; flex-direction:column; gap:6px; }
+  .crow { display:flex; align-items:center; gap:12px; background:var(--panel); border-radius:12px; box-shadow:var(--shadow); padding:8px 14px; }
+  .cname { width:160px; flex:none; }
+  .cname b { font-size:14px; display:block; }
+  .cname span { color:var(--sub); font-size:11px; }
+  .vids { display:flex; gap:8px; flex:1; flex-wrap:wrap; }
+  .vid { display:flex; align-items:center; gap:8px; background:var(--panel2); border:1px solid var(--line); border-radius:9px; padding:6px 10px; font-size:12.5px; max-width:340px; }
+  .vid .vt { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .vid .slot { color:var(--sub); font-size:11.5px; white-space:nowrap; }
+  .pill { font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:8px; white-space:nowrap; }
+  .pill.siap { color:var(--accent); background:var(--panel); box-shadow:inset 0 0 0 1px var(--line); }
+  .pill.jadwal { color:#c9a7eb; background:#33244a; }
+  .pill.tahan { color:#ffb4ae; background:#472426; }
+  .pill.produksi { color:#e8b93e; background:#3a3117; }
+  .hubnote { margin-top:18px; color:var(--sub); font-size:12px; line-height:1.55; }
+  .hubempty { background:var(--panel); border-radius:14px; box-shadow:var(--shadow); padding:22px 18px; margin-top:16px; }
+  .hubempty h2 { font-size:16px; font-weight:700; }
+  .hubempty p { font-size:13.5px; color:var(--sub); line-height:1.6; margin-top:6px; }
+  .sksummary { margin-top:16px; background:var(--panel); border-radius:12px; box-shadow:var(--shadow); padding:13px 16px; display:flex; align-items:center; gap:14px; }
+  .sksummary b { font-size:20px; color:var(--accent); }
+  .sksummary span { color:var(--sub); font-size:13.5px; }
+  .sksummary .right { margin-left:auto; color:var(--sub); font-size:12.5px; text-align:right; line-height:1.5; }
+  .sksummary .right b { font-size:12.5px; color:#e8b93e; }
+  .skgrid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; }
+  .grp { background:var(--panel); border-radius:14px; box-shadow:var(--shadow); padding:15px 17px 14px; }
+  .grp.wide { grid-column:1 / -1; }
+  .grp .top { display:flex; align-items:center; gap:9px; }
+  .grp .ic { width:30px; height:30px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:15px; background:var(--panel2); flex:none; }
+  .grp h3 { font-size:15.5px; }
+  .cnt { margin-left:auto; font-size:12px; font-weight:700; color:var(--accent); background:var(--panel2); box-shadow:inset 0 0 0 1px var(--line); padding:3px 9px; border-radius:9px; }
+  .grp .desc { color:var(--sub); font-size:12.5px; margin-top:6px; line-height:1.45; }
+  .skills { display:flex; flex-wrap:wrap; gap:6px; margin-top:11px; }
+  .sk { font-family:Consolas, monospace; font-size:11.5px; color:var(--txt); background:var(--panel2); border:1px solid var(--line); padding:4px 9px; border-radius:8px; }
+  .sk.more { color:var(--sub); font-family:inherit; }
   #sessionPage { flex:1; display:none; flex-direction:column; min-height:0; background:var(--panel); }
   #sessionPage.show { display:flex; }
   .chead { height:63px; flex:none; padding:0 18px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:11px; background:var(--panel); }
@@ -307,6 +373,8 @@
       <a id="navHome"><span>&#9673;</span> <span data-i18n="navHome">Beranda</span></a>
       <a id="navSession"><span>&#9638;</span> <span data-i18n="navSession">Sesi akun</span></a>
       <a id="navRoom"><span>&#128172;</span> <span data-i18n="navRoom">Ruang Obrolan</span> <span class="bdg" id="navRoomBadge" style="display:none"></span></a>
+      <a id="navStock"><span>&#127916;</span> <span data-i18n="navStock">Stok Konten</span> <span class="newtag" data-i18n="navNew">BARU</span></a>
+      <a id="navSkills"><span>&#129513;</span> <span data-i18n="navSkills">Daftar Skill</span> <span class="newtag" data-i18n="navNew">BARU</span></a>
       <a id="navSettings"><span>&#9881;</span> <span data-i18n="navSettings">Pengaturan</span></a>
     </nav>
 
@@ -319,7 +387,7 @@
       <div class="mode"><span>&#9790;</span> <span data-i18n="darkMode">Mode gelap</span>
         <button class="switch" id="darkSwitch" aria-label="Ganti mode gelap/terang"></button>
       </div>
-      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.6.3</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
+      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.6.4</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
     </div>
   </aside>
 
@@ -357,7 +425,7 @@
           <button class="btn small" id="updCheckBtn" data-i18n="checkUpdate">Periksa update</button>
           <span id="updateStatus"></span>
         </div>
-        <div class="footer">Muse Hub v1.6.3 &middot; &copy; 2026 Pican Dev by GegeVision</div>
+        <div class="footer">Muse Hub v1.6.4 &middot; &copy; 2026 Pican Dev by GegeVision</div>
       </section>
 
       <!-- ===== PENGATURAN ===== -->
@@ -473,6 +541,36 @@
       </section>
 
       <!-- ===== SESI AKUN ala layar Chat Hub ===== -->
+      <!-- ===== STOK KONTEN (v1.6.4) ===== -->
+      <section id="stockPage">
+        <div class="hubhead">
+          <div class="mark"><span>&#127916;</span></div>
+          <div>
+            <h1 data-i18n="stockTitle">Stok Konten</h1>
+            <div class="sub" id="stockSub">Isi Bank Konten kantor, tampil di sini</div>
+          </div>
+          <div class="sp">
+            <button class="btn" id="stockRefreshBtn" data-i18n="stockRefresh">Segarkan</button>
+          </div>
+        </div>
+        <div id="stockBody"></div>
+      </section>
+
+      <!-- ===== DAFTAR SKILL (v1.6.4) ===== -->
+      <section id="skillsPage">
+        <div class="hubhead">
+          <div class="mark"><span>&#129513;</span></div>
+          <div>
+            <h1 data-i18n="skillsTitle">Daftar Skill</h1>
+            <div class="sub" data-i18n="skillsSub">Kemampuan yang terpasang di kantor — kelihatan siapa bisa apa</div>
+          </div>
+          <div class="sp">
+            <button class="btn" id="skillsRefreshBtn" data-i18n="stockRefresh">Segarkan</button>
+          </div>
+        </div>
+        <div id="skillsBody"></div>
+      </section>
+
       <section id="sessionPage">
         <div class="chead" id="chead"></div>
         <div class="webstrip" id="webstrip"></div>
@@ -488,6 +586,7 @@
 <script src="lib/changelog.js"></script>
 <script src="lib/sidebar-token.js"></script>
 <script src="lib/room-chat.js"></script>
+<script src="lib/hub-data.js"></script>
 <script>
   const acctListEl = document.getElementById('acctList');
   const homeEl = document.getElementById('homePage');
@@ -505,6 +604,15 @@
   const navSessionEl = document.getElementById('navSession');
   const navRoomEl = document.getElementById('navRoom');
   const navSettingsEl = document.getElementById('navSettings');
+  const navStockEl = document.getElementById('navStock');
+  const navSkillsEl = document.getElementById('navSkills');
+  const stockEl = document.getElementById('stockPage');
+  const skillsEl = document.getElementById('skillsPage');
+  const stockBodyEl = document.getElementById('stockBody');
+  const skillsBodyEl = document.getElementById('skillsBody');
+  const stockSubEl = document.getElementById('stockSub');
+  const stockRefreshBtnEl = document.getElementById('stockRefreshBtn');
+  const skillsRefreshBtnEl = document.getElementById('skillsRefreshBtn');
   const roomEl = document.getElementById('roomPage');
   const roomTimelineEl = document.getElementById('roomTimeline');
   const roomMembersEl = document.getElementById('roomMembers');
@@ -1491,6 +1599,228 @@
     try { roomInputEl.setSelectionRange(r.caret, r.caret); } catch (_) {}
   }
 
+  // ---------- Panel data hub (v1.6.4) ----------
+  // Stok Konten + Daftar Skill render the hub export the sync job
+  // pushes to this PC (see lib/hub-data.js). The shell keeps the last
+  // read in memory; opening a panel reads the file once, Segarkan
+  // re-reads it. Decisions on Menunggu ACC cards are appended to the
+  // outbox by the main process and applied on the VM at the next
+  // sync — a decided card says so instead of pretending to be done.
+  const HUB = window.MUSE_HUB_DATA || null;
+  let hubLoaded = false;
+  let hubLoading = false;
+  let hubData = null;
+  let hubPending = {};
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  async function loadHubData() {
+    if (hubLoading || !window.museMulti.getHubData) return;
+    hubLoading = true;
+    try {
+      const res = await window.museMulti.getHubData();
+      hubData = res && res.data ? res.data : null;
+      hubPending = (res && res.pending) || {};
+      hubLoaded = true;
+    } catch (_) { /* keep whatever we had */ }
+    hubLoading = false;
+    render();
+  }
+
+  function hubWhenLabel(iso) {
+    if (!HUB || !iso) return '';
+    const p = HUB.planLabel(iso, Date.now());
+    if (p.kind === 'today') return t('stockToday') + ' ' + p.time + ' JST';
+    if (p.kind === 'tomorrow') return t('stockTomorrow') + ' ' + p.time + ' JST';
+    if (p.kind === 'date') return p.day + '/' + p.month + ' ' + p.time + ' JST';
+    return '';
+  }
+
+  function hubSlotLabel(iso) {
+    if (!HUB || !iso) return '';
+    const p = HUB.planLabel(iso, Date.now());
+    if (p.kind === 'today') return p.time;
+    if (p.kind === 'tomorrow') return t('stockTomorrow') + ' ' + p.time;
+    if (p.kind === 'date') return p.day + '/' + p.month + ' ' + p.time;
+    return '';
+  }
+
+  function hubPill(v) {
+    if (v.on_hold) return { cls: 'tahan', text: t('stockPillHeld') };
+    if (v.status === 'awaiting_verdict') return { cls: 'jadwal', text: t('stockPillAwaiting') };
+    if (v.scheduled) return { cls: 'jadwal', text: t('stockPillScheduled') };
+    if (v.status === 'in_production') return { cls: 'produksi', text: t('stockPillProduction') };
+    if (v.status === 'script') return { cls: 'produksi', text: t('stockPillScript') };
+    if (v.status === 'queued') return { cls: 'siap', text: t('stockPillQueued') };
+    return { cls: 'siap', text: t('stockPillReady') };
+  }
+
+  function renderStock() {
+    if (!hubLoaded) { loadHubData(); }
+    stockBodyEl.innerHTML = '';
+    if (!hubData) {
+      const box = el('div', 'hubempty');
+      box.appendChild(el('h2', null, t('stockNoData')));
+      box.appendChild(el('p', null, t('stockNoDataHint')));
+      stockBodyEl.appendChild(box);
+      stockSubEl.textContent = t('stockSubPlain');
+      return;
+    }
+    stockSubEl.textContent = t('stockSub', { when: hubWhenLabel(hubData.exported_at) });
+    const s = HUB ? HUB.summarize(hubData) : { ready: 0, scheduled: 0, awaiting: 0, on_hold: 0 };
+    const stats = el('div', 'hstats');
+    const chip = (cls, num, label) => {
+      const c = el('div', 'hstat ' + cls);
+      c.appendChild(el('b', null, String(num)));
+      c.appendChild(el('span', null, label));
+      return c;
+    };
+    stats.appendChild(chip('blue', s.ready, t('stockReady')));
+    stats.appendChild(chip('green', s.scheduled, t('stockScheduled')));
+    stats.appendChild(chip('amber', s.awaiting, t('stockAwaiting')));
+    stats.appendChild(chip('red', s.on_hold, t('stockHeld')));
+    stockBodyEl.appendChild(stats);
+
+    const lbl = el('div', 'seclbl');
+    lbl.appendChild(el('b', null, t('stockAwaitTitle')));
+    lbl.appendChild(el('span', null, '— ' + t('stockAwaitHint')));
+    stockBodyEl.appendChild(lbl);
+    if (!hubData.awaiting.length) {
+      stockBodyEl.appendChild(el('p', 'hubnote', t('stockAwaitEmpty')));
+    } else {
+      const row = el('div', 'accrow');
+      for (const v of hubData.awaiting) row.appendChild(hubAccCard(v));
+      stockBodyEl.appendChild(row);
+    }
+
+    const lbl2 = el('div', 'seclbl plain');
+    lbl2.appendChild(el('b', null, t('stockChannelsTitle')));
+    lbl2.appendChild(el('span', null, '— ' + t('stockChannelsSub')));
+    stockBodyEl.appendChild(lbl2);
+    const chans = el('div', 'chans');
+    for (const ch of hubData.channels) {
+      const crow = el('div', 'crow');
+      const cn = el('div', 'cname');
+      cn.appendChild(el('b', null, ch.name));
+      const times = [];
+      for (const v of ch.pipeline) {
+        const p = HUB ? HUB.planLabel(v.planned_at, Date.now()) : { kind: 'none' };
+        if (p.kind !== 'none' && !times.includes(p.time)) times.push(p.time);
+      }
+      cn.appendChild(el('span', null, times.length ? times.sort().join(' · ') : (ch.daily_target ? t('stockPerDay', { n: ch.daily_target }) : '')));
+      crow.appendChild(cn);
+      const vids = el('div', 'vids');
+      if (!ch.pipeline.length) vids.appendChild(el('span', 'slot', t('stockChannelEmpty')));
+      for (const v of ch.pipeline) {
+        const chipEl = el('div', 'vid');
+        chipEl.appendChild(el('span', 'vt', v.title));
+        const slot = hubSlotLabel(v.planned_at);
+        if (slot) chipEl.appendChild(el('span', 'slot', slot));
+        const pill = hubPill(v);
+        chipEl.appendChild(el('span', 'pill ' + pill.cls, pill.text));
+        vids.appendChild(chipEl);
+      }
+      crow.appendChild(vids);
+      chans.appendChild(crow);
+    }
+    stockBodyEl.appendChild(chans);
+    stockBodyEl.appendChild(el('p', 'hubnote', t('stockFoot')));
+  }
+
+  function hubAccCard(v) {
+    const card = el('div', 'acccard' + (v.on_hold ? ' held' : ''));
+    const top = el('div', 'top');
+    top.appendChild(el('span', 'htag', v.channel_name || ''));
+    top.appendChild(el('span', 'htag', v.format === 'shorts' ? t('stockFormatShort') : t('stockFormatLong')));
+    if (v.on_hold) top.appendChild(el('span', 'htag red', t('stockHeldTag')));
+    card.appendChild(top);
+    card.appendChild(el('h3', null, v.title));
+    const meta = el('div', 'meta');
+    if (v.on_hold) {
+      const warn = el('span', 'warn', t('stockHeldWarn'));
+      meta.appendChild(warn);
+      meta.appendChild(document.createTextNode(' '));
+    }
+    const slot = hubSlotLabel(v.planned_at);
+    meta.appendChild(document.createTextNode(
+      (v.arc_name ? v.arc_name + (v.arc_part ? ' · Part ' + v.arc_part : '') + ' · ' : '')
+      + (slot ? t('stockSlotLabel', { slot }) : t('stockNoSlot'))));
+    card.appendChild(meta);
+    const row = el('div', 'row');
+    const pending = hubPending[String(v.id)];
+    if (pending) {
+      row.appendChild(el('span', 'recorded', t('stockDecisionRecorded')));
+    } else {
+      const mk = (decision, label, go) => {
+        const b = el('button', 'abtn' + (go ? ' go' : ''), label);
+        const allowed = HUB ? HUB.canDecide(v, decision) : decision !== 'acc' || !v.on_hold;
+        if (!allowed) { b.classList.add('off'); b.disabled = true; }
+        b.addEventListener('click', async () => {
+          b.disabled = true;
+          try {
+            const res = await window.museMulti.decideHub(v.id, decision);
+            if (res && res.ok) { hubPending = res.pending || hubPending; }
+          } catch (_) { /* the card simply stays undecided */ }
+          render();
+        });
+        return b;
+      };
+      row.appendChild(mk('acc', t('stockDecisionAcc'), true));
+      row.appendChild(mk('revisi', t('stockDecisionRevise'), false));
+      row.appendChild(mk('tunda', t('stockDecisionPostpone'), false));
+    }
+    card.appendChild(row);
+    return card;
+  }
+
+  const SKILL_ICONS = { video: '\uD83C\uDF9E\uFE0F', microstock: '\uD83D\uDDBC\uFE0F', penerbitan: '\uD83D\uDCDA', trading: '\uD83D\uDCC8', umum: '\uD83D\uDDC2\uFE0F' };
+
+  function renderSkills() {
+    if (!hubLoaded) { loadHubData(); }
+    skillsBodyEl.innerHTML = '';
+    if (!hubData || !hubData.skills || !hubData.skills.groups.length) {
+      const box = el('div', 'hubempty');
+      box.appendChild(el('h2', null, t('skillsEmpty')));
+      box.appendChild(el('p', null, t('stockNoDataHint')));
+      skillsBodyEl.appendChild(box);
+      return;
+    }
+    const sk = hubData.skills;
+    const sum = el('div', 'sksummary');
+    sum.appendChild(el('b', null, sk.total + '+'));
+    sum.appendChild(el('span', null, t('skillsTotal', { groups: sk.groups.length })));
+    const right = el('div', 'right');
+    right.appendChild(document.createTextNode(t('skillsRulePrefix') + ' '));
+    right.appendChild(el('b', null, t('skillsCustomFirst')));
+    right.appendChild(document.createElement('br'));
+    right.appendChild(document.createTextNode(t('skillsRuleSuffix')));
+    sum.appendChild(right);
+    skillsBodyEl.appendChild(sum);
+    const grid = el('div', 'skgrid');
+    for (const g of sk.groups) {
+      const card = el('div', 'grp' + (g.id === 'umum' ? ' wide' : ''));
+      const top = el('div', 'top');
+      top.appendChild(el('div', 'ic', SKILL_ICONS[g.id] || '\uD83E\uDDE9'));
+      top.appendChild(el('h3', null, state.lang === 'en' ? g.name_en : g.name_id));
+      top.appendChild(el('span', 'cnt', t('skillsCount', { n: g.count })));
+      card.appendChild(top);
+      card.appendChild(el('p', 'desc', state.lang === 'en' ? g.desc_en : g.desc_id));
+      const list = el('div', 'skills');
+      const shown = g.names.slice(0, 8);
+      for (const n of shown) list.appendChild(el('span', 'sk', n));
+      if (g.names.length > shown.length) list.appendChild(el('span', 'sk more', t('skillsMore', { n: g.names.length - shown.length })));
+      card.appendChild(list);
+      grid.appendChild(card);
+    }
+    skillsBodyEl.appendChild(grid);
+    skillsBodyEl.appendChild(el('p', 'hubnote', t('skillsFoot')));
+  }
+
   function render() {
     // Never rebuild the list DOM under an in-progress rename (finding I-3):
     // the rebuild would destroy the rename input.
@@ -1500,8 +1830,10 @@
     darkSwitchEl.classList.toggle('on', Boolean(state.darkMode));
     const onSettings = state.activeId === 'settings';
     const onRoom = state.activeId === 'room';
-    const onHome = !onSettings && !onRoom && (state.activeId === 'home' || !activeAccount());
-    const onSession = !onSettings && !onRoom && !onHome;
+    const onStock = state.activeId === 'stock';
+    const onSkills = state.activeId === 'skills';
+    const onHome = !onSettings && !onRoom && !onStock && !onSkills && (state.activeId === 'home' || !activeAccount());
+    const onSession = !onSettings && !onRoom && !onStock && !onSkills && !onHome;
     navHomeEl.classList.toggle('on', onHome);
     navSessionEl.classList.toggle('on', onSession);
     navRoomEl.classList.toggle('on', onRoom);
@@ -1509,13 +1841,18 @@
     navRoomBadgeEl.style.display = roomUnread > 0 ? '' : 'none';
     navRoomBadgeEl.textContent = roomUnread > 99 ? '99+' : String(roomUnread);
     navSettingsEl.classList.toggle('on', onSettings);
+    navStockEl.classList.toggle('on', onStock);
+    navSkillsEl.classList.toggle('on', onSkills);
     homeEl.classList.toggle('show', onHome);
     sessionEl.classList.toggle('show', onSession);
     infoEl.classList.toggle('show', onSession);
     roomEl.classList.toggle('show', onRoom);
     settingsEl.classList.toggle('show', onSettings);
+    stockEl.classList.toggle('show', onStock);
+    skillsEl.classList.toggle('show', onSkills);
     renderSidebar();
-    if (onHome) renderHome(); else if (onSession) renderSession(); else if (onRoom) renderRoom(); else renderSettings();
+    if (onHome) renderHome(); else if (onSession) renderSession(); else if (onRoom) renderRoom();
+    else if (onStock) renderStock(); else if (onSkills) renderSkills(); else renderSettings();
     drawBadge();
   }
 
@@ -1527,12 +1864,26 @@
 
   navHomeEl.addEventListener('click', () => window.museMulti.switchTo('home'));
   navSessionEl.addEventListener('click', () => {
-    if (state.activeId !== 'home' && state.activeId !== 'settings' && state.activeId !== 'room') return;
+    if (state.activeId !== 'home' && state.activeId !== 'settings' && state.activeId !== 'room'
+      && state.activeId !== 'stock' && state.activeId !== 'skills') return;
     const target = state.lastSessionId || (state.accounts[0] && state.accounts[0].id);
     if (target) window.museMulti.switchTo(target);
   });
   navRoomEl.addEventListener('click', () => window.museMulti.switchTo('room'));
+  navStockEl.addEventListener('click', () => window.museMulti.switchTo('stock'));
+  navSkillsEl.addEventListener('click', () => window.museMulti.switchTo('skills'));
   navSettingsEl.addEventListener('click', () => window.museMulti.switchTo('settings'));
+  async function refreshHubPanels(btn) {
+    btn.disabled = true;
+    const old = btn.textContent;
+    btn.textContent = t('stockRefreshing');
+    hubLoaded = false;
+    await loadHubData();
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+  stockRefreshBtnEl.addEventListener('click', (ev) => refreshHubPanels(ev.currentTarget));
+  skillsRefreshBtnEl.addEventListener('click', (ev) => refreshHubPanels(ev.currentTarget));
   document.querySelectorAll('.socbtn').forEach(b => {
     b.addEventListener('click', () => window.museMulti.openUrl(b.getAttribute('data-url')));
   });

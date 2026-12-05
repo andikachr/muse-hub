@@ -654,11 +654,11 @@ test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.6.3', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.6.4', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.6.3');
+  assert.equal(pkg.version, '1.6.4');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -666,7 +666,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.6.3 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.6.4 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -1544,6 +1544,161 @@ test('v1.6.3 i18n: the new room keys exist in both dictionaries', () => {
   const keys = ['roomMembersAnswering', 'roomMember_online', 'roomMember_answering', 'roomMember_idle',
     'roomMember_failed', 'roomSearchBtn', 'roomSearchPlaceholder', 'roomSearchClose', 'roomSearchNone',
     'roomExportBtn', 'roomExported', 'roomExportFailed', 'roomExportTitle'];
+  for (const lang of ['id', 'en']) {
+    for (const k of keys) {
+      assert.equal(typeof dict[lang][k], 'string', lang + '.' + k + ' harus ada');
+      assert.ok(dict[lang][k].length > 0, lang + '.' + k + ' tidak boleh kosong');
+    }
+  }
+});
+
+// ---------- hub data (v1.6.4: Stok Konten + Daftar Skill) ----------
+
+const hubData = require('../lib/hub-data');
+
+const HUB_SAMPLE = JSON.stringify({
+  kind: 'muse-hub-data',
+  version: 1,
+  exported_at: '2026-12-05T12:20:00+09:00',
+  bank_refreshed_at: '2026-12-04T23:15:50.855Z',
+  summary: { ready: 20, scheduled: 3, awaiting: 1, on_hold: 4, pipeline: 24, published: 105 },
+  awaiting: [
+    { id: 201, channel_id: 5, channel_name: 'Why Japan?', title: 'Why Japan? Ep 09', format: 'video', planned_at: '2026-12-06T03:00:00.000Z', on_hold: false, arc_name: null, arc_part: null },
+    { id: 202, channel_id: 9, channel_name: 'SeandainyaPOV', title: 'Kereta Langit Part 6', format: 'shorts', planned_at: null, on_hold: true, arc_name: 'Kereta Langit', arc_part: 6 },
+  ],
+  channels: [
+    { id: 5, name: 'Why Japan?', handle: '@why.japandaily', language: 'EN', daily_target: 2, pipeline: [
+      { id: 201, title: 'Why Japan? Ep 09', status: 'awaiting_verdict', planned_at: '2026-12-06T03:00:00.000Z', uploaded: true, scheduled: false, on_hold: false, arc_name: null, arc_part: null, format: 'video' },
+      { id: 203, title: 'Why Japan? Ep 10', status: 'ready', planned_at: '2026-12-06T06:30:00.000Z', uploaded: false, scheduled: false, on_hold: false, arc_name: null, arc_part: null, format: 'video' },
+    ] },
+  ],
+  skills: {
+    total: 5,
+    groups: [
+      { id: 'trading', name_id: 'Trading', name_en: 'Trading', desc_id: 'd', desc_en: 'd', count: 3, names: ['kane-trades-position-sizer', 'kane-trades-journal-core', 'kane-trades-postmortem'] },
+      { id: 'umum', name_id: 'Umum', name_en: 'General', desc_id: 'd', desc_en: 'd', count: 2, names: ['documents', 'scheduling'] },
+    ],
+  },
+});
+
+test('hub-data: parse accepts a valid payload and keeps the panels\u2019 fields', () => {
+  const d = hubData.parseHubData(HUB_SAMPLE);
+  assert.ok(d, 'payload valid harus lolos');
+  assert.equal(d.summary.ready, 20);
+  assert.equal(d.awaiting.length, 2);
+  assert.equal(d.channels[0].pipeline.length, 2);
+  assert.equal(d.skills.total, 5);
+  assert.equal(d.skills.groups[0].names.length, 3);
+});
+
+test('hub-data: parse rejects garbage, wrong kind, and non-object skills', () => {
+  assert.equal(hubData.parseHubData('bukan json'), null);
+  assert.equal(hubData.parseHubData('{"kind":"lain"}'), null);
+  assert.equal(hubData.parseHubData(''), null);
+  assert.equal(hubData.parseHubData(null), null);
+  const bad = JSON.parse(HUB_SAMPLE); bad.skills = 42;
+  assert.equal(hubData.parseHubData(JSON.stringify(bad)), null);
+});
+
+test('hub-data: summarize recomputes the chips from channels when summary is absent', () => {
+  const raw = JSON.parse(HUB_SAMPLE);
+  delete raw.summary;
+  const d = hubData.parseHubData(JSON.stringify(raw));
+  const s = hubData.summarize(d);
+  // channel sample: 1 awaiting + 1 ready; the held awaiting card counts as held, not ready
+  assert.equal(s.awaiting, 2);
+  assert.equal(s.on_hold, 1);
+  assert.equal(s.ready, 1);
+  assert.equal(s.scheduled, 0);
+});
+
+test('hub-data: summarize prefers the exporter summary when present', () => {
+  const d = hubData.parseHubData(HUB_SAMPLE);
+  const s = hubData.summarize(d);
+  assert.deepEqual(s, { ready: 20, scheduled: 3, awaiting: 1, on_hold: 4, pipeline: 24, published: 105 });
+});
+
+test('hub-data: decisions outbox parses line by line and skips broken lines', () => {
+  const text = [
+    JSON.stringify({ decision_id: 'd1', video_id: 201, decision: 'acc', at: '2026-12-05T12:21:00+09:00' }),
+    'baris rusak',
+    JSON.stringify({ decision_id: 'd2', video_id: 202, decision: 'tunda', at: '2026-12-05T12:22:00+09:00' }),
+    JSON.stringify({ video_id: 203, decision: 'acc' }),
+    '',
+  ].join('\n');
+  const rows = hubData.parseOutbox(text);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].decision_id, 'd1');
+  assert.equal(rows[1].decision, 'tunda');
+});
+
+test('hub-data: pendingMap drops decisions the VM already acknowledged', () => {
+  const rows = hubData.parseOutbox([
+    JSON.stringify({ decision_id: 'd1', video_id: 201, decision: 'acc', at: 'x' }),
+    JSON.stringify({ decision_id: 'd2', video_id: 202, decision: 'tunda', at: 'y' }),
+    JSON.stringify({ decision_id: 'd3', video_id: 201, decision: 'revisi', at: 'z' }),
+  ].join('\n'));
+  const pending = hubData.pendingMap(rows, ['d1']);
+  assert.equal(pending['201'].decision_id, 'd3', 'keputusan terakhir per video yang berlaku');
+  assert.equal(pending['202'].decision, 'tunda');
+  assert.equal(pending['999'], undefined);
+});
+
+test('hub-data: canDecide blocks ACC on held arc stock but allows Revisi and Tunda', () => {
+  const held = { on_hold: true };
+  const free = { on_hold: false };
+  assert.equal(hubData.canDecide(held, 'acc'), false);
+  assert.equal(hubData.canDecide(held, 'revisi'), true);
+  assert.equal(hubData.canDecide(held, 'tunda'), true);
+  assert.equal(hubData.canDecide(free, 'acc'), true);
+  assert.equal(hubData.canDecide(free, 'bogus'), false);
+});
+
+test('hub-data: planLabel reads planned_at as a JST slot (today / tomorrow / date)', () => {
+  // 2026-12-05 12:00 JST == 2026-12-05T03:00:00Z
+  const now = Date.parse('2026-12-05T03:00:00.000Z');
+  const today = hubData.planLabel('2026-12-05T09:00:00.000Z', now); // 18:00 JST today
+  assert.equal(today.kind, 'today');
+  assert.equal(today.time, '18.00');
+  const tomorrow = hubData.planLabel('2026-12-05T15:30:00.000Z', now); // 00:30 JST tomorrow
+  assert.equal(tomorrow.kind, 'tomorrow');
+  assert.equal(tomorrow.time, '00.30');
+  const later = hubData.planLabel('2026-12-08T09:30:00.000Z', now); // 8 Dec 18:30 JST
+  assert.equal(later.kind, 'date');
+  assert.equal(later.day, 8);
+  assert.equal(later.month, 12);
+  assert.equal(hubData.planLabel(null, now).kind, 'none');
+});
+
+test('v1.6.4 wiring: nav entries, panels, IPC and preload for Stok Konten + Daftar Skill', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('id="navStock"'), 'shell punya menu Stok Konten');
+  assert.ok(html.includes('id="navSkills"'), 'shell punya menu Daftar Skill');
+  assert.ok(html.includes('id="stockPage"'), 'shell punya panel Stok Konten');
+  assert.ok(html.includes('id="skillsPage"'), 'shell punya panel Daftar Skill');
+  assert.ok(html.includes('renderStock'), 'shell merender panel stok');
+  assert.ok(html.includes('renderSkills'), 'shell merender panel skill');
+  assert.ok(main.includes("ipcMain.handle('hub:get'"), 'main menangani hub:get');
+  assert.ok(main.includes("ipcMain.handle('hub:decide'"), 'main menangani hub:decide');
+  assert.ok(main.includes('hub-data.json'), 'main membaca berkas data hub dari userData');
+  assert.ok(main.includes('hub-decisions-out.jsonl'), 'main menulis antrean keputusan hub');
+  assert.ok(preload.includes('getHubData'), 'preload mengekspos getHubData');
+  assert.ok(preload.includes('decideHub'), 'preload mengekspos decideHub');
+});
+
+test('v1.6.4 i18n: the stock and skill keys exist in both dictionaries', () => {
+  const dict = require('../lib/i18n-dict');
+  const keys = ['navStock', 'navSkills', 'navNew', 'stockTitle', 'stockSub', 'stockRefresh', 'stockRefreshing',
+    'stockReady', 'stockScheduled', 'stockAwaiting', 'stockHeld', 'stockAwaitTitle', 'stockAwaitHint',
+    'stockChannelsTitle', 'stockEmpty', 'stockNoData', 'stockNoDataHint', 'stockDecisionAcc',
+    'stockDecisionRevise', 'stockDecisionPostpone', 'stockDecisionRecorded', 'stockHeldWarn',
+    'stockHeldTag', 'stockPillReady', 'stockPillScheduled', 'stockPillAwaiting', 'stockPillHeld',
+    'stockPillProduction', 'stockPillScript', 'stockPillQueued', 'stockToday', 'stockTomorrow',
+    'stockPerDay', 'skillsTitle', 'skillsSub', 'skillsTotal', 'skillsCustomFirst', 'skillsEmpty', 'skillsMore'];
   for (const lang of ['id', 'en']) {
     for (const k of keys) {
       assert.equal(typeof dict[lang][k], 'string', lang + '.' + k + ' harus ada');
