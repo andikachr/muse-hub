@@ -654,11 +654,11 @@ test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.6.2', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.6.3', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.6.2');
+  assert.equal(pkg.version, '1.6.3');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -666,7 +666,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.6.2 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.6.3 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -1393,4 +1393,161 @@ test('v1.6.2: room sends never present an account view', () => {
   assert.ok(fanSeg.length > 100, 'segmen fan-out ditemukan');
   assert.ok(!fanSeg.includes('switchTo('), 'fan-out broadcast/relay tidak berpindah pandangan');
   assert.ok(!fanSeg.includes('prevActiveId'), 'blok pulihkan-pandangan sudah dihapus');
+});
+
+// ---------- v1.6.3: dedicated room conversations, roles/accents, search, export ----------
+
+const accountMeta = require('../lib/account-meta');
+const roomThreads = require('../lib/room-threads');
+
+test('v1.6.3 account-meta: the eight known accounts carry their division and accent', () => {
+  const want = {
+    Jojo: ['Mashiro Game Dev', '#f48fb1'],
+    Piu: ['Kane Trades', '#ffb74d'],
+    Miyung: ['Pican Dev', '#4db6ac'],
+    Ponyo: ['Hoshi Picks + Ao Media', '#ba68c8'],
+    Milky: ['Hikari Works', '#81c784'],
+    Momo: ['Cadangan cabang', '#64b5f6'],
+    Bubu: ['Cadangan cabang', '#e57373'],
+    Muci: ['Kantor pusat', '#ffd54f'],
+  };
+  for (const [name, [role, accent]] of Object.entries(want)) {
+    assert.deepEqual(accountMeta.metaFor({ name, color: 'blue' }), { role, accent }, name);
+  }
+  // Matching is by trimmed, case-insensitive name.
+  assert.equal(accountMeta.metaFor({ name: '  piu ' }).role, 'Kane Trades');
+  assert.equal(accountMeta.metaFor({ name: 'JOJO' }).accent, '#f48fb1');
+});
+
+test('v1.6.3 account-meta: unknown accounts fall back to their palette colour and no role', () => {
+  assert.deepEqual(accountMeta.metaFor({ name: 'Zorro', color: 'red' }), { role: '', accent: '#d64550' });
+  assert.deepEqual(accountMeta.metaFor({ name: 'Zorro' }), { role: '', accent: '#2f6fed' });
+  assert.deepEqual(accountMeta.metaFor(null), { role: '', accent: '#2f6fed' });
+  assert.deepEqual(accountMeta.metaFor({}), { role: '', accent: '#2f6fed' });
+});
+
+test('v1.6.3 account-meta: memberStatus priority is answering > failed > online > idle', () => {
+  assert.equal(accountMeta.memberStatus({ answering: true, failed: true, loggedIn: true }), 'answering');
+  assert.equal(accountMeta.memberStatus({ answering: false, failed: true, loggedIn: true }), 'failed');
+  assert.equal(accountMeta.memberStatus({ answering: false, failed: false, loggedIn: true }), 'online');
+  assert.equal(accountMeta.memberStatus({ answering: false, failed: false, loggedIn: false }), 'idle');
+  assert.equal(accountMeta.memberStatus({}), 'idle');
+});
+
+test('v1.6.3 room-threads: store round-trips and updates are immutable', () => {
+  let s = roomThreads.emptyThreads();
+  assert.equal(roomThreads.threadUrlFor(s, 'a1'), null);
+  const url = 'https://muse.ai/chat/abc-123';
+  s = roomThreads.withThread(s, 'a1', url, 42);
+  assert.equal(roomThreads.threadUrlFor(s, 'a1'), url);
+  const back = roomThreads.parseThreads(JSON.stringify(s));
+  assert.equal(roomThreads.threadUrlFor(back, 'a1'), url);
+  assert.equal(back.threads.a1.ts, 42);
+  const s2 = roomThreads.withoutThread(s, 'a1');
+  assert.equal(roomThreads.threadUrlFor(s2, 'a1'), null);
+  assert.equal(roomThreads.threadUrlFor(s, 'a1'), url, 'store lama tidak ikut berubah');
+});
+
+test('v1.6.3 room-threads: parse is defensive — malformed data becomes an empty store', () => {
+  assert.deepEqual(roomThreads.parseThreads('bukan json'), { version: 1, threads: {} });
+  assert.deepEqual(roomThreads.parseThreads('{"threads":null}'), { version: 1, threads: {} });
+  assert.deepEqual(roomThreads.parseThreads(null), { version: 1, threads: {} });
+  const mixed = roomThreads.parseThreads(JSON.stringify({
+    threads: {
+      good: { url: 'https://muse.ai/chat/x', ts: 7 },
+      bad: { url: 'http://bukan-https.example/x', ts: 1 },
+      worse: { nope: true },
+    },
+  }));
+  assert.equal(roomThreads.threadUrlFor(mixed, 'good'), 'https://muse.ai/chat/x');
+  assert.equal(roomThreads.threadUrlFor(mixed, 'bad'), null);
+  assert.equal(roomThreads.threadUrlFor(mixed, 'worse'), null);
+});
+
+test('v1.6.3 room-threads: isThreadUrl accepts only real conversation pages on the app origin', () => {
+  const home = 'https://muse.ai';
+  assert.equal(roomThreads.isThreadUrl('https://muse.ai/chat/abc', home), true);
+  assert.equal(roomThreads.isThreadUrl('https://muse.ai/', home), false, 'beranda bukan percakapan');
+  assert.equal(roomThreads.isThreadUrl('https://muse.ai', home), false);
+  assert.equal(roomThreads.isThreadUrl('https://example.com/chat/abc', home), false, 'origin lain ditolak');
+  assert.equal(roomThreads.isThreadUrl('https://muse.ai/login', home), false, 'halaman masuk ditolak');
+  assert.equal(roomThreads.isThreadUrl('', home), false);
+  assert.equal(roomThreads.isThreadUrl(null, home), false);
+});
+
+test('v1.6.3 room search: filterMessages matches text and sender names, blank query returns all', () => {
+  const entries = [
+    roomChat.replyEntry({ id: 'i1', ts: 1, accountId: 'akun-piu', accountName: 'Piu', text: 'cek XAUUSD pagi ini', inReplyTo: 'o1' }),
+    roomChat.replyEntry({ id: 'i2', ts: 2, accountId: 'akun-jojo', accountName: 'Jojo', text: 'mock dermaga lagi dibuat', inReplyTo: 'o1' }),
+    roomChat.relayEntry({
+      id: 'o2', ts: 3, text: 'lanjutkan ya', targetIds: ['akun-jojo'], accounts: ROOM_ACCOUNTS,
+      fromId: 'akun-piu', fromName: 'Piu', round: 1, chainId: 'c1', inReplyTo: 'i1',
+    }),
+  ];
+  assert.equal(roomChat.filterMessages(entries, '').length, 3);
+  assert.equal(roomChat.filterMessages(entries, '   ').length, 3);
+  assert.deepEqual(roomChat.filterMessages(entries, 'xauusd').map(e => e.id), ['i1']);
+  assert.deepEqual(roomChat.filterMessages(entries, 'DERMAGA').map(e => e.id), ['i2'], 'pencarian tidak peka huruf besar/kecil');
+  assert.deepEqual(roomChat.filterMessages(entries, 'piu').map(e => e.id), ['i1', 'o2'], 'nama pengirim ikut dicari, termasuk pengirim relay');
+  assert.deepEqual(roomChat.filterMessages(entries, 'tidak-ada'), []);
+  assert.deepEqual(roomChat.filterMessages(null, 'x'), []);
+});
+
+test('v1.6.3 room export: exportMarkdown renders owner, reply, relay direction and failures', () => {
+  const entries = [
+    roomChat.outgoingEntry({ id: 'o1', ts: 1764900000000, text: 'halo semua', targetIds: ['akun-piu'], accounts: ROOM_ACCOUNTS }),
+    roomChat.replyEntry({ id: 'i1', ts: 1764900060000, accountId: 'akun-piu', accountName: 'Piu', text: 'siap.', inReplyTo: 'o1' }),
+    roomChat.relayEntry({
+      id: 'o2', ts: 1764900120000, text: 'lanjutkan ya', targetIds: ['akun-jojo'], accounts: ROOM_ACCOUNTS,
+      fromId: 'akun-piu', fromName: 'Piu', round: 2, chainId: 'c1', inReplyTo: 'i1',
+    }),
+  ];
+  entries[0] = roomChat.setTargetStatus(entries[0], 'akun-piu', 'failed', 'login');
+  const md = roomChat.exportMarkdown(entries, {
+    title: 'Ruang Obrolan Muse Hub', you: 'Kamu', relay: 'Relay', round: 'Ronde {n}', chainDone: 'Rantai relay ditutup.',
+  });
+  assert.ok(md.startsWith('# Ruang Obrolan Muse Hub'));
+  assert.ok(md.includes('**Kamu**'), 'entri pemilik memakai label pemilik');
+  assert.ok(md.includes('**Piu**'), 'entri balasan memakai nama akun');
+  assert.ok(md.includes('Piu \u2192 Jojo'), 'arah relay tampil di kepala entri ekspor');
+  assert.ok(md.includes('Relay \u00B7 Ronde 2'), 'penanda relay + ronde ikut tampil');
+  assert.ok(md.includes('Piu: failed'), 'target yang gagal dicatat di bawah pesannya');
+  assert.ok(md.includes('halo semua') && md.includes('siap.') && md.includes('lanjutkan ya'));
+  assert.equal(roomChat.exportMarkdown([], { title: 'X' }), '# X\n');
+  assert.equal(typeof roomChat.exportMarkdown(null, null), 'string');
+});
+
+test('v1.6.3 wiring: dedicated threads, export, strip and search are carried end to end', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(main.includes('room-threads.json'), 'penanda percakapan ruang persisten di userData');
+  assert.ok(main.includes('ensureRoomThread'), 'kirim ruang menavigasi ke percakapan khusus');
+  assert.ok(main.includes('clearRoomData'), 'bersihkan riwayat mereset penanda percakapan');
+  assert.ok(main.includes("ipcMain.handle('room:export'"), 'main menangani room:export');
+  assert.ok(main.includes('showSaveDialog'), 'ekspor memakai dialog simpan native');
+  assert.ok(preload.includes('exportRoom'), 'preload mengekspos exportRoom');
+  assert.ok(html.includes('id="roomStrip"'), 'shell punya strip anggota');
+  assert.ok(html.includes('id="roomSearchInput"'), 'shell punya kolom cari ruang');
+  assert.ok(html.includes('id="roomExportBtn"'), 'shell punya tombol Ekspor');
+  assert.ok(html.includes('filterMessages'), 'shell menyaring timeline dengan logika bersama');
+  // The @name chip row above the composer was refused by the Owner:
+  // it must not exist in the shell.
+  assert.ok(!html.includes('roomChips'), 'tidak ada deretan chip @nama di atas komposer');
+  assert.ok(!html.includes('chipSemua'), 'tidak ada chip @Semua');
+});
+
+test('v1.6.3 i18n: the new room keys exist in both dictionaries', () => {
+  const dict = require('../lib/i18n-dict');
+  const keys = ['roomMembersAnswering', 'roomMember_online', 'roomMember_answering', 'roomMember_idle',
+    'roomMember_failed', 'roomSearchBtn', 'roomSearchPlaceholder', 'roomSearchClose', 'roomSearchNone',
+    'roomExportBtn', 'roomExported', 'roomExportFailed', 'roomExportTitle'];
+  for (const lang of ['id', 'en']) {
+    for (const k of keys) {
+      assert.equal(typeof dict[lang][k], 'string', lang + '.' + k + ' harus ada');
+      assert.ok(dict[lang][k].length > 0, lang + '.' + k + ' tidak boleh kosong');
+    }
+  }
 });

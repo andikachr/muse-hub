@@ -74,6 +74,7 @@
   .acct .pix { width:32px; height:32px; }
   .acct .mid { flex:1; min-width:0; }
   .acct .nm { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .acct .role { font-size:11.5px; color:var(--mut); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .acct .st { font-size:11.5px; color:var(--mut); margin-top:1px; display:flex; align-items:center; gap:5px; white-space:nowrap; }
   .acct .st.warn { color:var(--warn-t); }
   .acct .bdg { margin-left:auto; background:var(--danger); color:#fff; font-size:11px; font-weight:700; border-radius:10px; padding:1px 6px; flex:none; }
@@ -191,7 +192,26 @@
   .roomhead img.roomava { width:42px; height:42px; border-radius:12px; flex:none; }
   .roomhead h1 { font-size:18px; font-weight:700; line-height:1.25; }
   .roommembers { font-size:12.5px; color:var(--mut); margin-top:1px; }
-  .roomhead .btn { margin-left:auto; flex:none; }
+  .roomhead .acts { margin-left:auto; display:flex; gap:8px; flex:none; align-items:center; }
+  /* Strip anggota (v1.6.3): satu chip per akun — avatar mini, nama,
+     titik + teks status hidup (online / sedang menjawab / diam /
+     gagal). */
+  #roomStrip { display:flex; gap:7px; flex-wrap:wrap; padding:10px 0 2px; flex:none; }
+  #roomStrip:empty { display:none; }
+  .mchip { display:flex; align-items:center; gap:7px; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:3px 11px 3px 4px; font-size:12px; }
+  .mchip .ini, .mchip img.ava { width:22px; height:22px; font-size:9px; flex:none; }
+  .mchip .pix { width:22px; height:22px; flex:none; }
+  .mchip .mnm { font-weight:600; }
+  .mchip .mst { color:var(--mut); display:flex; align-items:center; gap:4px; }
+  .mchip .mdot { width:7px; height:7px; border-radius:50%; background:#8a8f98; flex:none; }
+  .mchip .mdot.online { background:var(--green); }
+  .mchip .mdot.answering { background:var(--warn-t); }
+  .mchip .mdot.failed { background:var(--danger); }
+  /* Baris pencarian ruang (v1.6.3) */
+  #roomSearchRow { display:flex; gap:8px; margin-top:10px; flex:none; align-items:center; }
+  #roomSearchRow[hidden] { display:none; }
+  #roomSearchInput { flex:1; font:inherit; font-size:13.5px; padding:8px 14px; border:1px solid var(--line); border-radius:18px; background:var(--panel); color:var(--txt); outline:none; }
+  #roomSearchInput:focus { border-color:var(--accent); }
   #roomProgress { display:flex; align-items:center; gap:10px; margin-top:10px; flex:none; font-size:12.5px; color:var(--sub); }
   #roomProgress[hidden] { display:none; }
   #roomSuggest { border:1px solid var(--line); background:var(--panel); border-radius:14px; box-shadow:var(--shadow); margin-top:10px; overflow:hidden; flex:none; }
@@ -208,9 +228,15 @@
   .rmsg .ini, .rmsg img.ava { width:30px; height:30px; font-size:11px; flex:none; }
   .rmsg .pix { width:30px; height:30px; flex:none; }
   .rmsg .rbody { background:var(--panel); border-radius:16px; border-bottom-left-radius:5px; padding:9px 13px 10px; box-shadow:var(--shadow); max-width:600px; min-width:0; }
+  /* Gelembung akun (v1.6.3): garis aksen warna khas akun di tepi
+     kiri — warnanya dipasang inline dari state (satu warna per akun,
+     peta di lib/account-meta.js). */
+  .rmsg.in .rbody { border-left:4px solid var(--line); }
   .rmsg.out .rbody { background:var(--accent); color:#fff; border-radius:16px; border-bottom-right-radius:5px; border-bottom-left-radius:16px; }
   .rmsg .rhead { font-size:12px; color:var(--mut); display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   .rmsg .rhead b { color:var(--accent); font-size:12.5px; }
+  .rmsg .rrole { font-size:11.5px; color:var(--mut); }
+  .rmsg .rtime { margin-left:auto; font-size:11.5px; color:var(--mut); }
   .rmsg.out .rhead b { color:#fff; }
   .rmsg .relaytag { font-size:10.5px; font-weight:700; letter-spacing:.02em; background:var(--panel2); color:var(--sub); border-radius:8px; padding:1px 7px; box-shadow:inset 0 0 0 1px var(--line); }
   .rmsg .rtext { font-size:14px; line-height:1.55; white-space:pre-wrap; word-break:break-word; margin-top:2px; }
@@ -293,7 +319,7 @@
       <div class="mode"><span>&#9790;</span> <span data-i18n="darkMode">Mode gelap</span>
         <button class="switch" id="darkSwitch" aria-label="Ganti mode gelap/terang"></button>
       </div>
-      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.6.2</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
+      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.6.3</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
     </div>
   </aside>
 
@@ -331,7 +357,7 @@
           <button class="btn small" id="updCheckBtn" data-i18n="checkUpdate">Periksa update</button>
           <span id="updateStatus"></span>
         </div>
-        <div class="footer">Muse Hub v1.6.2 &middot; &copy; 2026 Pican Dev by GegeVision</div>
+        <div class="footer">Muse Hub v1.6.3 &middot; &copy; 2026 Pican Dev by GegeVision</div>
       </section>
 
       <!-- ===== PENGATURAN ===== -->
@@ -422,7 +448,16 @@
             <h1 data-i18n="roomTitle">Ruang Obrolan</h1>
             <div class="roommembers" id="roomMembers"></div>
           </div>
-          <button class="btn small" id="roomClearBtn" data-i18n="roomClearBtn">Bersihkan riwayat</button>
+          <div class="acts">
+            <button class="btn small" id="roomSearchBtn" title="Cari pesan">&#128269;</button>
+            <button class="btn small" id="roomExportBtn" data-i18n="roomExportBtn">Ekspor</button>
+            <button class="btn small" id="roomClearBtn" data-i18n="roomClearBtn">Bersihkan riwayat</button>
+          </div>
+        </div>
+        <div id="roomStrip"></div>
+        <div id="roomSearchRow" hidden>
+          <input id="roomSearchInput" type="text">
+          <button class="btn small" id="roomSearchClose" title="Tutup pencarian">&#10005;</button>
         </div>
         <div id="roomTimeline"></div>
         <div id="roomProgress" hidden>
@@ -477,6 +512,12 @@
   const roomProgressTextEl = document.getElementById('roomProgressText');
   const roomCancelBtnEl = document.getElementById('roomCancelBtn');
   const roomClearBtnEl = document.getElementById('roomClearBtn');
+  const roomStripEl = document.getElementById('roomStrip');
+  const roomSearchBtnEl = document.getElementById('roomSearchBtn');
+  const roomExportBtnEl = document.getElementById('roomExportBtn');
+  const roomSearchRowEl = document.getElementById('roomSearchRow');
+  const roomSearchInputEl = document.getElementById('roomSearchInput');
+  const roomSearchCloseEl = document.getElementById('roomSearchClose');
   const roomSuggestEl = document.getElementById('roomSuggest');
   const navRoomBadgeEl = document.getElementById('navRoomBadge');
   const roomInputEl = document.getElementById('roomInput');
@@ -680,6 +721,15 @@
       stTx.textContent = st.label + (acct.muted ? ' \u00B7 ' + t('mutedSuffix') : '');
       stEl.appendChild(stTx);
       mid.appendChild(nm);
+      // Division/role label under the name (v1.6.3): the static map
+      // lives in the main process (lib/account-meta.js) and arrives
+      // on the account state; unknown accounts simply have none.
+      if (acct.role) {
+        const roleEl = document.createElement('div');
+        roleEl.className = 'role';
+        roleEl.textContent = acct.role;
+        mid.appendChild(roleEl);
+      }
       mid.appendChild(stEl);
       // Slim token bar (v1.5.9): thin bar + Weekly percent under the
       // status line, fed by the same token model as the Home cards.
@@ -1164,12 +1214,48 @@
     }
     return el;
   }
+  // Room search (v1.6.3): shell-local filter text. Typing filters
+  // the rendered timeline (the pure match lives in lib/room-chat.js
+  // filterMessages, shared with the main process); the stored
+  // history is never touched by a search.
+  let roomQuery = '';
+  function renderRoomStrip() {
+    roomStripEl.innerHTML = '';
+    const members = (state.room && Array.isArray(state.room.members)) ? state.room.members : [];
+    for (const mem of members) {
+      const chip = document.createElement('div');
+      chip.className = 'mchip';
+      const acct = state.accounts.find(a => a.id === mem.id);
+      if (acct) chip.appendChild(faceEl(acct, '', true));
+      const nm = document.createElement('span');
+      nm.className = 'mnm';
+      nm.textContent = mem.name;
+      chip.appendChild(nm);
+      const st = document.createElement('span');
+      st.className = 'mst';
+      const dot = document.createElement('span');
+      dot.className = 'mdot ' + mem.status;
+      st.appendChild(dot);
+      st.appendChild(document.createTextNode(t('roomMember_' + mem.status)));
+      chip.appendChild(st);
+      roomStripEl.appendChild(chip);
+    }
+  }
   function renderRoom() {
     roomInputEl.placeholder = t('roomPlaceholder');
     if (document.activeElement !== roomInputEl && roomInputEl.value !== roomDraft) {
       roomInputEl.value = roomDraft;
     }
-    roomMembersEl.textContent = t('roomMembers', { n: state.accounts.length });
+    roomSearchBtnEl.title = t('roomSearchBtn');
+    roomSearchCloseEl.title = t('roomSearchClose');
+    roomSearchInputEl.placeholder = t('roomSearchPlaceholder');
+    if (document.activeElement !== roomSearchInputEl && roomSearchInputEl.value !== roomQuery) {
+      roomSearchInputEl.value = roomQuery;
+    }
+    const answeringNow = (state.room && Array.isArray(state.room.answering)) ? state.room.answering : [];
+    roomMembersEl.textContent = t('roomMembers', { n: state.accounts.length })
+      + (answeringNow.length ? t('roomMembersAnswering', { n: answeringNow.length }) : '');
+    renderRoomStrip();
     const sending = state.room && state.room.sending;
     if (sending) {
       roomProgressEl.hidden = false;
@@ -1182,11 +1268,13 @@
     const stick = roomTimelineEl.scrollHeight - roomTimelineEl.scrollTop - roomTimelineEl.clientHeight < 90
       || roomTimelineEl.childElementCount === 0;
     roomTimelineEl.innerHTML = '';
-    const msgs = (state.room && Array.isArray(state.room.messages)) ? state.room.messages : [];
+    const allMsgs = (state.room && Array.isArray(state.room.messages)) ? state.room.messages : [];
+    const searching = roomQuery.trim().length > 0;
+    const msgs = searching && ROOM_CHAT ? ROOM_CHAT.filterMessages(allMsgs, roomQuery) : allMsgs;
     if (!msgs.length) {
       const empty = document.createElement('div');
       empty.className = 'roomempty';
-      empty.textContent = t('roomEmpty');
+      empty.textContent = searching ? t('roomSearchNone') : t('roomEmpty');
       roomTimelineEl.appendChild(empty);
       return;
     }
@@ -1201,6 +1289,7 @@
       head.className = 'rhead';
       const who = document.createElement('b');
       const when = document.createElement('span');
+      when.className = 'rtime';
       when.textContent = m.ts ? replyWhenLabel(m.ts) : '';
       if (mine) {
         who.textContent = t('roomYou');
@@ -1218,13 +1307,33 @@
           row.appendChild(ini);
         }
         who.textContent = senderName;
+        // Accent identity (v1.6.3): the sender's name and the
+        // bubble's left edge carry the account's own colour.
+        if (acct && acct.accent) {
+          who.style.color = acct.accent;
+          body.style.borderLeftColor = acct.accent;
+        }
+        if (acct && acct.role) {
+          const role = document.createElement('span');
+          role.className = 'rrole';
+          role.textContent = acct.role;
+          head.appendChild(who);
+          head.appendChild(role);
+        }
         row.appendChild(body);
       }
-      head.appendChild(who);
+      if (!(head.contains(who))) head.appendChild(who);
       if (isRelay) {
+        // Relay direction as a pill in the bubble header (v1.6.3):
+        // "Piu \u2192 Jojo \u00B7 Relay \u00B7 Ronde 1" — who forwarded, to whom,
+        // which round, readable before the message body.
         const tag = document.createElement('span');
         tag.className = 'relaytag';
-        tag.textContent = t('roomRelayTag') + ' \u00B7 ' + t('roomRelayRound', { n: m.relay.round });
+        const toNames = (Array.isArray(m.targets) ? m.targets : [])
+          .map(tg => tg.name).filter(Boolean).join(', ');
+        const fromName = m.relay.fromName || '';
+        tag.textContent = (toNames ? fromName + ' \u2192 ' + toNames + ' \u00B7 ' : '')
+          + t('roomRelayTag') + ' \u00B7 ' + t('roomRelayRound', { n: m.relay.round });
         head.appendChild(tag);
       }
       head.appendChild(when);
@@ -1245,12 +1354,13 @@
       }
       roomTimelineEl.appendChild(row);
     }
-    const answering = (state.room && Array.isArray(state.room.answering)) ? state.room.answering : [];
-    for (const name of answering) {
-      const ty = document.createElement('div');
-      ty.className = 'rtyping';
-      ty.textContent = t('roomTyping', { name });
-      roomTimelineEl.appendChild(ty);
+    if (!searching) {
+      for (const name of answeringNow) {
+        const ty = document.createElement('div');
+        ty.className = 'rtyping';
+        ty.textContent = t('roomTyping', { name });
+        roomTimelineEl.appendChild(ty);
+      }
     }
     if (stick) roomTimelineEl.scrollTop = roomTimelineEl.scrollHeight;
   }
@@ -1302,6 +1412,36 @@
   });
   roomClearBtnEl.addEventListener('click', async () => {
     try { await window.museMulti.clearRoom(); } catch (_) {}
+  });
+  // Room search + export wiring (v1.6.3). Search is a pure view
+  // filter over the timeline; export goes through the main process
+  // (native save dialog + Markdown rendering there).
+  roomSearchBtnEl.addEventListener('click', () => {
+    roomSearchRowEl.hidden = !roomSearchRowEl.hidden;
+    if (!roomSearchRowEl.hidden) {
+      roomSearchInputEl.focus();
+    } else {
+      roomQuery = '';
+      roomSearchInputEl.value = '';
+      renderRoom();
+    }
+  });
+  roomSearchCloseEl.addEventListener('click', () => {
+    roomQuery = '';
+    roomSearchInputEl.value = '';
+    roomSearchRowEl.hidden = true;
+    renderRoom();
+  });
+  roomSearchInputEl.addEventListener('input', () => {
+    roomQuery = roomSearchInputEl.value;
+    renderRoom();
+  });
+  roomExportBtnEl.addEventListener('click', async () => {
+    let res = null;
+    try { res = await window.museMulti.exportRoom(); } catch (_) { res = null; }
+    if (res && res.ok) roomStatusEl.textContent = t('roomExported');
+    else if (res && res.reason === 'cancelled') roomStatusEl.textContent = '';
+    else roomStatusEl.textContent = t('roomExportFailed');
   });
 
   // ---- @mention autocomplete (v1.6.1) ----

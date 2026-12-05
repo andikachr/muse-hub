@@ -15,6 +15,8 @@ const pixelAvatar = require('./lib/pixel-avatar');
 const tokenUsageLib = require('./lib/token-usage');
 const roomChat = require('./lib/room-chat');
 const roomSend = require('./lib/room-send');
+const roomThreadsLib = require('./lib/room-threads');
+const accountMeta = require('./lib/account-meta');
 const quotaWarn = require('./lib/quota-warn');
 const i18n = require('./lib/i18n');
 
@@ -44,6 +46,12 @@ if (process.platform === 'win32') {
 try { app.setPath('userData', path.join(app.getPath('appData'), 'muse-multi')); } catch (_) {}
 
 const HOME_URL = process.env.MUSE_MULTI_URL || 'https://muse.ai';
+// The dedicated room conversation is a muse.ai SIDE CHAT (field
+// evidence, v1.6.3): the main chat is a single stream at the root
+// route and never changes URL, while "New side chat" routes to
+// /thread/new and, once the first message is sent, /thread/<id> —
+// an addressable conversation the room can call its own.
+const THREAD_NEW_URL = 'https://muse.ai/thread/new';
 const HOME_ORIGIN = (() => { try { return new URL(HOME_URL).origin; } catch (_) { return ''; } })();
 // Main-process acceptance guard for reply-finished events (review I-1):
 // the tab must currently show the app origin and each account is rate-
@@ -388,6 +396,31 @@ function loadAccounts() {
 function saveAccounts() {
   try { fs.writeFileSync(storePath(), JSON.stringify(accounts, null, 2)); } catch (_) {}
 }
+// Member strip state for the room header (v1.6.3): one live status
+// per account, from state the app already tracks — the answering set
+// (Stop-signal driven), the latest room delivery result per account,
+// and the sign-in heuristic. The priority rules live in
+// lib/account-meta.js memberStatus.
+function roomMembersState() {
+  const lastFail = new Map();
+  for (let i = roomHistory.entries.length - 1; i >= 0; i--) {
+    const e = roomHistory.entries[i];
+    if (!e || e.kind !== 'out' || !Array.isArray(e.targets)) continue;
+    for (const tg of e.targets) {
+      if (!lastFail.has(tg.id)) lastFail.set(tg.id, tg.status === 'failed');
+    }
+    if (lastFail.size >= accounts.length) break;
+  }
+  return accounts.map(a => ({
+    id: a.id,
+    name: a.name,
+    status: accountMeta.memberStatus({
+      answering: roomAnswering.has(a.id),
+      failed: lastFail.get(a.id) === true,
+      loggedIn: !needsLogin(lastUrls.get(a.id)),
+    }),
+  }));
+}
 function publicState() {
   const t = statsTotals();
   return {
@@ -398,9 +431,12 @@ function publicState() {
       // the taskbar badge SVG. Accounts with a custom photo keep it —
       // avatarUrl wins in the shell and no SVG is computed for them.
       const initials = pixelAvatar.initialsOf(a.name);
+      const meta = accountMeta.metaFor(a);
       return {
         id: a.id,
         name: a.name,
+        role: meta.role,
+        accent: meta.accent,
         color: col,
         avatarUrl: a.avatar ? pathToFileURL(path.join(avatarsDir(), a.avatar)).href : null,
         avatarSvg: a.avatar ? null : pixelAvatar.avatarSvg({ initials, c1: col.c1, c2: col.c2 }),
@@ -439,6 +475,8 @@ function publicState() {
       answering: [...roomAnswering]
         .map(id => (accounts.find(a => a.id === id) || {}).name)
         .filter(Boolean),
+      answeringIds: [...roomAnswering],
+      members: roomMembersState(),
       sending: roomProgress,
     },
   };
@@ -644,6 +682,121 @@ function loadRoomHistory() {
 function saveRoomHistory() {
   try { fs.writeFileSync(roomHistoryPath(), JSON.stringify(roomHistory, null, 2)); } catch (_) {}
 }
+// ---------- Dedicated room conversations (v1.6.3) ----------
+// Room sends never land in whatever working chat an account happens
+// to have open. Each account owns ONE dedicated conversation for
+// room traffic; its URL is remembered in room-threads.json (pure
+// shape in lib/room-threads.js) and the account's parked view is
+// navigated to it before a send. With no marker yet, the send starts
+// from the home page, whose composer opens a brand-new conversation
+// — that conversation then becomes the dedicated one. Clearing the
+// room clears the markers too, so the next send starts fresh
+// conversations everywhere.
+let roomThreads = roomThreadsLib.emptyThreads();
+function roomThreadsPath() {
+  return path.join(app.getPath('userData'), 'room-threads.json');
+}
+function loadRoomThreads() {
+  try {
+    roomThreads = roomThreadsLib.parseThreads(fs.readFileSync(roomThreadsPath(), 'utf8'));
+  } catch (_) {
+    roomThreads = roomThreadsLib.emptyThreads();
+  }
+}
+function saveRoomThreads() {
+  try { fs.writeFileSync(roomThreadsPath(), JSON.stringify(roomThreads, null, 2)); } catch (_) {}
+}
+// The full room reset behind the Clear history button (v1.6.3):
+// timeline, unread counter, and the dedicated-thread markers all go
+// together — a cleared room starts completely fresh, including one
+// new dedicated conversation per account on the next send.
+function clearRoomData() {
+  roomHistory = roomChat.emptyHistory();
+  roomUnread = 0;
+  roomThreads = roomThreadsLib.emptyThreads();
+  saveRoomHistory();
+  saveRoomThreads();
+  sendState();
+}
+// A URL worth remembering as the room thread: a real conversation
+// route — never the /thread/new creation page itself.
+function isRoomThreadUrl(url) {
+  if (!roomThreadsLib.isThreadUrl(url, HOME_URL)) return false;
+  return !/\/thread\/new\/?$/.test(url || '');
+}
+function recordRoomThread(accountId, url) {
+  if (!isRoomThreadUrl(url)) return;
+  if (roomThreadsLib.threadUrlFor(roomThreads, accountId) === url) return;
+  roomThreads = roomThreadsLib.withThread(roomThreads, accountId, url, Date.now());
+  saveRoomThreads();
+}
+// Bring the account's parked view onto its dedicated room
+// conversation — a muse.ai side chat. Resolves { fresh: true } when
+// no marker exists yet: the view is routed to the new-side-chat page
+// and the caller sends there, recording the /thread/<id> the send
+// creates. Navigation is loadURL on the parked view only; the view
+// on screen is never touched, and the account's main chat is never
+// the room's home.
+async function ensureRoomThread(view, acct) {
+  const wc = view.webContents;
+  const stored = roomThreadsLib.threadUrlFor(roomThreads, acct.id);
+  const current = wc.getURL() || '';
+  if (stored) {
+    if (current !== stored) {
+      wc.loadURL(stored);
+      await waitViewLoaded(view, 20000);
+    }
+    return { fresh: false };
+  }
+  if (current !== THREAD_NEW_URL) {
+    wc.loadURL(THREAD_NEW_URL);
+    await waitViewLoaded(view, 20000);
+  }
+  return { fresh: true };
+}
+// The home page first paints a placeholder composer; the real chat
+// UI materializes on its own or after a click into the composer area
+// (the same nudge the v1.6.0 room diagnostic used). Poll the probe,
+// click once if the real composer has not shown up, then let the
+// caller's normal probe loop judge the result — this helper never
+// fails a send by itself.
+async function materializeHomeComposer(view) {
+  const realScript = `(function () {
+    var all = document.querySelectorAll('textarea');
+    for (var i = 0; i < all.length; i++) {
+      var t = all[i];
+      if ((t.getAttribute('aria-label') || '') !== 'Message') continue;
+      var visible = !!(t.offsetParent || t.getClientRects().length);
+      return { found: true, visible: visible, placeholder: t.hasAttribute('data-hatch-composer-prehydration-input') };
+    }
+    var ed = document.querySelector('[contenteditable="true"]');
+    return { found: !!ed, visible: !!ed, placeholder: false };
+  })()`;
+  const probeReal = async () => {
+    const p = await execInView(view, realScript);
+    return !!(p && p.found && p.visible && !p.placeholder);
+  };
+  const t0 = Date.now();
+  while (Date.now() - t0 < 8000) {
+    if (await probeReal()) return;
+    await sleepMs(700);
+  }
+  await execInView(view, `(function () {
+    var all = document.querySelectorAll('textarea');
+    var ta = null;
+    for (var i = 0; i < all.length; i++) { if ((all[i].getAttribute('aria-label') || '') === 'Message') { ta = all[i]; break; } }
+    if (!ta) return { clicked: false };
+    var node = ta;
+    for (var d = 0; d < 4 && node; d++) { try { node.click(); } catch (e) {} node = node.parentElement; }
+    try { ta.focus(); } catch (e) {}
+    return { clicked: true };
+  })()`);
+  const t1 = Date.now();
+  while (Date.now() - t1 < 12000) {
+    if (await probeReal()) return;
+    await sleepMs(700);
+  }
+}
 function roomSetTargetStatus(entryId, accountId, status, reason) {
   const entry = roomHistory.entries.find(e => e.id === entryId);
   if (!entry) return;
@@ -657,6 +810,14 @@ async function captureRoomReply(id, snippet) {
   roomPending.delete(id);
   const acct = accounts.find(a => a.id === id);
   if (!acct) return;
+  // Dedicated-thread bookkeeping (v1.6.3): if the send path could
+  // not record the conversation URL (its route settled late), the
+  // capture path does it now — the view is sitting on the room
+  // thread while its reply is being read.
+  const threadView = views.get(id);
+  if (threadView && !threadView.webContents.isDestroyed()) {
+    recordRoomThread(id, threadView.webContents.getURL() || '');
+  }
   let replyText = '';
   const view = views.get(id);
   if (view && !view.webContents.isDestroyed()) {
@@ -776,6 +937,12 @@ async function roomSendToAccount(acct, text, outId, pendingExtra) {
   // current view — normally the room itself — never leaves the
   // screen during a send.
   const wc = view.webContents;
+  // Dedicated room conversation first (v1.6.3): navigate the parked
+  // view to the account's room thread (or to the home page when none
+  // exists yet) so this send can never land in a working chat. A
+  // fresh start also needs the home composer nudged awake.
+  const nav = await ensureRoomThread(view, acct);
+  if (nav.fresh) await materializeHomeComposer(view);
   // Wait for the REAL, idle composer: on the app origin, logged in (a
   // login page has no composer), composer actually visible (the chat
   // UI materialized), and not mid-reply (sending into an in-progress
@@ -818,6 +985,23 @@ async function roomSendToAccount(acct, text, outId, pendingExtra) {
   const res = await execInView(view, roomSend.buildSendScript(text));
   if (!res || res.ok !== true) {
     return { status: 'failed', reason: res && res.reason === 'no-composer' ? 'no-composer' : 'not-sent' };
+  }
+  if (nav.fresh) {
+    // The send just opened a brand-new conversation: wait for the
+    // page to route onto it and remember it as this account's
+    // dedicated room thread. If the route never settles, the capture
+    // path records the URL instead — a missing marker only costs one
+    // more fresh conversation, never a send into a working chat,
+    // because the next send starts from home again.
+    const t0 = Date.now();
+    while (Date.now() - t0 < 20000) {
+      const url = wc.getURL() || '';
+      if (isRoomThreadUrl(url)) {
+        recordRoomThread(id, url);
+        break;
+      }
+      await sleepMs(600);
+    }
   }
   roomPending.set(id, {
     outId,
@@ -1634,6 +1818,235 @@ function maybeScreenshot() {
           } catch (_) {}
         }
       }
+      if (process.env.MUSE_MULTI_TEST_URLWATCH && accounts.length) {
+        // One-off diagnostic (v1.6.3 field work): watch what the
+        // muse.ai page itself does around a real room send — URL,
+        // location, links and buttons — so the dedicated-thread
+        // design rests on the app's actual routing, not guesses.
+        const lockPath = path.join(app.getPath('userData'), 'urlwatch-test.lock');
+        let lockFresh = false;
+        try { lockFresh = Date.now() - fs.statSync(lockPath).mtimeMs < 10 * 60 * 1000; } catch (_) {}
+        if (!lockFresh) {
+          try { fs.writeFileSync(lockPath, String(Date.now())); } catch (_) {}
+          const R = { steps: {} };
+          try {
+            const acct = accounts.find(a => a.name === (process.env.MUSE_MULTI_TEST_URLWATCH_NAME || 'Piu')) || accounts[0];
+            R.account = acct.name;
+            loadAllAccounts();
+            await new Promise(r => setTimeout(r, 25000));
+            const view = views.get(acct.id);
+            switchTo(acct.id);
+            await new Promise(r => setTimeout(r, 3000));
+            const dumpScript = `(function () {
+              function vis(el) { return !!(el && (el.offsetParent || el.getClientRects().length)); }
+              var anchors = [];
+              var seen = {};
+              document.querySelectorAll('a[href]').forEach(function (a) {
+                var h = a.getAttribute('href') || '';
+                if (seen[h]) return; seen[h] = 1;
+                anchors.push({ href: h.slice(0, 120), text: (a.innerText || '').trim().slice(0, 40), visible: vis(a) });
+              });
+              var btns = [];
+              var seenB = {};
+              document.querySelectorAll('button, [role="button"]').forEach(function (b) {
+                var l = (b.getAttribute('aria-label') || (b.innerText || '').trim().slice(0, 40) || '').trim();
+                if (!l || seenB[l]) return; seenB[l] = 1;
+                btns.push({ label: l, visible: vis(b) });
+              });
+              var feed = document.getElementById('hatch-chat-scroll');
+              var feedText = feed ? (feed.innerText || '') : '';
+              return {
+                href: location.href,
+                title: document.title,
+                anchors: anchors.slice(0, 60),
+                buttons: btns.slice(0, 80),
+                feedChildren: feed ? feed.querySelectorAll('*').length : -1,
+                feedHead: feedText.slice(0, 300),
+                feedTail: feedText.slice(-500),
+                feedHasWorkMarker: feedText.indexOf('Catatan kerja uji v163') >= 0,
+                feedHasRoomText: feedText.indexOf('Tes ruang v163') >= 0,
+                feedHasFreshText: feedText.indexOf('Tes ruang v163 sesudah') >= 0,
+              };
+            })()`;
+            R.steps.before = await execInView(view, dumpScript);
+            R.steps.urlBefore = view.webContents.getURL();
+            const res = await roomSendMessage('Tes pantau URL v163 — balas singkat: terpantau.', [acct.id]);
+            R.steps.send = res;
+            const samples = [];
+            for (let i = 0; i < 20; i++) {
+              await new Promise(r => setTimeout(r, 3000));
+              const href = await execInView(view, 'location.href');
+              samples.push({ t: (i + 1) * 3, url: view.webContents.getURL(), href });
+              if (roomPending.size === 0 && !roomSendInFlight && i > 4) break;
+            }
+            R.steps.samples = samples;
+            R.steps.after = await execInView(view, dumpScript);
+            R.steps.threadMarker = roomThreadsLib.threadUrlFor(roomThreads, acct.id);
+            // Probe the "Chats" affordance: does it open a panel with
+            // separately addressable side chats?
+            const clickChats = await execInView(view, `(function () {
+              var els = document.querySelectorAll('button, [role="button"]');
+              for (var i = 0; i < els.length; i++) {
+                var l = ((els[i].getAttribute('aria-label') || '') + ' ' + (els[i].innerText || '')).trim();
+                if (l.indexOf('Chats') === 0) { els[i].click(); return { clicked: l.slice(0, 60) }; }
+              }
+              return { clicked: null };
+            })()`);
+            R.steps.chatsClick = clickChats;
+            await new Promise(r => setTimeout(r, 3500));
+            R.steps.chatsPanel = await execInView(view, dumpScript);
+            R.steps.chatsPanelText = await execInView(view, `(document.body ? (document.body.innerText || '').slice(0, 1800) : null)`);
+            const clickNew = await execInView(view, `(function () {
+              var els = document.querySelectorAll('button, [role="button"], a');
+              for (var i = 0; i < els.length; i++) {
+                var l = ((els[i].getAttribute('aria-label') || '') + ' ' + (els[i].innerText || '')).trim();
+                if (/new (side )?chat|side chat baru|chat baru/i.test(l)) { els[i].click(); return { clicked: l.slice(0, 60) }; }
+              }
+              return { clicked: null };
+            })()`);
+            R.steps.newChatClick = clickNew;
+            if (clickNew && clickNew.clicked) {
+              await new Promise(r => setTimeout(r, 3500));
+              R.steps.afterNewChat = await execInView(view, dumpScript);
+              R.steps.urlAfterNewChat = view.webContents.getURL();
+            }
+          } catch (e) {
+            R.error = String(e && e.stack || e);
+          }
+          try { fs.writeFileSync(out + '.urlwatch.json', JSON.stringify(R, null, 2)); } catch (_) {}
+          switchTo('room');
+          await new Promise(r => setTimeout(r, 900));
+        }
+      }
+      if (process.env.MUSE_MULTI_TEST_ROOM163 && accounts.length >= 2) {
+        // Field test for v1.6.3 (dedicated room conversations). One
+        // run proves four things against the REAL accounts:
+        //  (1) a working chat is built directly in the source
+        //      account's view, then a room message to that account —
+        //      its reply must be captured while the account's view
+        //      sits on a DIFFERENT conversation (the dedicated room
+        //      thread), and the working chat, revisited afterwards,
+        //      must contain none of the room text;
+        //  (2) the reply lands in the room timeline;
+        //  (3) the reply's @mention relays one hop to the target
+        //      account and its reply is captured too;
+        //  (4) after a full room clear, the next room send opens a
+        //      FRESH dedicated conversation (a different URL).
+        // Own lock file, same anti-double-fire discipline as the
+        // other room hooks. All evidence goes to the .room163.json
+        // sidecar; the generic capture photographs the room page.
+        const lockPath = path.join(app.getPath('userData'), 'room163-test.lock');
+        let lockFresh = false;
+        try {
+          lockFresh = Date.now() - fs.statSync(lockPath).mtimeMs < 10 * 60 * 1000;
+        } catch (_) { /* no lock yet */ }
+        if (!lockFresh) {
+          try { fs.writeFileSync(lockPath, String(Date.now())); } catch (_) {}
+          const R = { steps: {} };
+          const settle = async (view, timeoutMs) => {
+            let prev = null;
+            const t0 = Date.now();
+            for (;;) {
+              const cur = await execInView(view, roomSend.buildFeedTextScript());
+              if (typeof cur === 'string') {
+                if (cur === prev) return cur;
+                prev = cur;
+              }
+              if (Date.now() - t0 > timeoutMs) return prev || '';
+              await new Promise(r => setTimeout(r, 1500));
+            }
+          };
+          const waitChainIdle = async (timeoutMs) => {
+            const t0 = Date.now();
+            let idle = 0;
+            while (Date.now() - t0 < timeoutMs) {
+              if (roomPending.size === 0 && !roomSendInFlight) {
+                idle += 1;
+                if (idle >= 3) return true;
+              } else idle = 0;
+              await new Promise(r => setTimeout(r, 2000));
+            }
+            return false;
+          };
+          try {
+            const from = accounts.find(a => a.name === (process.env.MUSE_MULTI_TEST_ROOM163_FROM || 'Piu')) || accounts[0];
+            const to = accounts.find(a => a.name === (process.env.MUSE_MULTI_TEST_ROOM163_TO || 'Jojo') && a.id !== from.id)
+              || accounts.find(a => a.id !== from.id);
+            R.from = from.name;
+            R.to = to.name;
+            loadAllAccounts();
+            await new Promise(r => setTimeout(r, 3000));
+            const view = views.get(from.id);
+            const wc = view.webContents;
+            // (0) The "working chat": one direct send in the view,
+            // NOT through the room path.
+            await materializeHomeComposer(view);
+            let probe = null;
+            const pdl = Date.now() + 120000;
+            let nudged = false;
+            for (;;) {
+              probe = await execInView(view, roomSend.buildComposerProbeScript());
+              if (probe && probe.hasComposer && probe.composerVisible) break;
+              if (Date.now() > pdl) break;
+              if (!nudged && Date.now() > pdl - 80000) {
+                nudged = true;
+                await materializeHomeComposer(view);
+              }
+              await new Promise(r => setTimeout(r, 700));
+            }
+            R.steps.workProbe = probe;
+            const workMarker = 'Catatan kerja uji v163 — abaikan, ini catatan internal. Balas singkat: oke kerja.';
+            const workRes = await execInView(view, roomSend.buildSendScript(workMarker));
+            R.steps.workSend = workRes;
+            await settle(view, 150000);
+            const workUrl = wc.getURL() || '';
+            R.steps.workUrl = workUrl;
+            R.steps.workIsThread = roomThreadsLib.isThreadUrl(workUrl, HOME_URL);
+            // (1)+(2)+(3) Room message to the source account only;
+            // the instruction text carries no literal @mention of
+            // the target (same trick as the relay hook).
+            switchTo('room');
+            await new Promise(r => setTimeout(r, 800));
+            const msg = 'Tes ruang v163 Muse Hub — balas HANYA dengan pola ini: kata "Siap," lalu nama akun '
+              + to.name + ' didahului tanda @, lalu kata "lanjutkan."';
+            const res = await roomSendMessage(msg, [from.id]);
+            R.steps.roomSend = res;
+            R.steps.chainIdle = await waitChainIdle(300000);
+            const threadUrl = roomThreadsLib.threadUrlFor(roomThreads, from.id);
+            R.steps.roomThreadUrl = threadUrl;
+            R.steps.fromUrlAfter = views.get(from.id) ? views.get(from.id).webContents.getURL() : null;
+            R.steps.threadDiffersFromWork = !!(threadUrl && workUrl && threadUrl !== workUrl);
+            const relayEntry = roomHistory.entries.find(e => e.kind === 'out' && e.relay && e.relay.fromId === from.id);
+            R.steps.relayEntry = relayEntry ? { round: relayEntry.relay.round, targets: relayEntry.targets.map(tg => ({ name: tg.name, status: tg.status })) } : null;
+            R.steps.toThreadUrl = roomThreadsLib.threadUrlFor(roomThreads, to.id);
+            R.steps.toReplied = roomHistory.entries.some(e => e.kind === 'in' && e.from === to.id);
+            R.steps.fromReplied = roomHistory.entries.some(e => e.kind === 'in' && e.from === from.id);
+            // (1b) Revisit the working chat: it must hold the work
+            // exchange and none of the room text.
+            wc.loadURL(workUrl);
+            await waitViewLoaded(view, 20000);
+            const workFeed = await settle(view, 60000);
+            R.steps.workFeedHasMarker = workFeed.includes('Catatan kerja uji v163');
+            R.steps.workFeedHasRoomText = workFeed.includes('Tes ruang v163');
+            // (4) Clear everything, then one more room send: a fresh
+            // dedicated conversation must appear.
+            clearRoomData();
+            R.steps.threadsAfterClear = roomThreadsLib.threadUrlFor(roomThreads, from.id);
+            const res2 = await roomSendMessage('Tes ruang v163 sesudah riwayat dibersihkan — balas singkat: segar.', [from.id]);
+            R.steps.freshSend = res2;
+            R.steps.freshChainIdle = await waitChainIdle(240000);
+            const freshUrl = roomThreadsLib.threadUrlFor(roomThreads, from.id);
+            R.steps.freshThreadUrl = freshUrl;
+            R.steps.freshDiffers = !!(freshUrl && threadUrl && freshUrl !== threadUrl);
+            R.entries = roomHistory.entries.slice(-12);
+          } catch (e) {
+            R.error = String(e && e.stack || e);
+          }
+          try { fs.writeFileSync(out + '.room163.json', JSON.stringify(R, null, 2)); } catch (_) {}
+          switchTo('room');
+          await new Promise(r => setTimeout(r, 900));
+        }
+      }
       if (process.env.MUSE_MULTI_TEST_LASTOPEN && accounts.length) {
         switchTo(accounts[0].id); // stamps lastOpenedAt on the first account
         await new Promise(r => setTimeout(r, 600));
@@ -1665,6 +2078,7 @@ app.whenReady().then(() => {
   loadStats();
   loadTokenCache();
   loadRoomHistory();
+  loadRoomThreads();
   loadPrefs();
 
   ipcMain.handle('accounts:switch', (_e, id) => switchTo(id));
@@ -1736,8 +2150,9 @@ app.whenReady().then(() => {
   });
   // Clear the whole room: native confirmation first (same pattern as
   // account removal), then the timeline and room-history.json are
-  // emptied. Sends already delivered into account sessions are NOT
-  // touched — this clears the room's own record only.
+  // emptied, and the dedicated-thread markers are reset (v1.6.3) so
+  // the next send opens a fresh room conversation in every account.
+  // Working chats in the account sessions are NOT touched.
   ipcMain.handle('room:clear', async () => {
     const res = await dialog.showMessageBox(win, {
       type: 'warning',
@@ -1749,11 +2164,33 @@ app.whenReady().then(() => {
       detail: i18n.translate(lang, 'roomClearDetail'),
     });
     if (res.response !== 1) return false;
-    roomHistory = roomChat.emptyHistory();
-    roomUnread = 0;
-    saveRoomHistory();
-    sendState();
+    clearRoomData();
     return true;
+  });
+  // Export the room history as a Markdown file (v1.6.3): the wording
+  // comes from the interface dictionary, the rendering is the pure
+  // lib/room-chat.js exportMarkdown, and the destination is the
+  // Owner's pick in the native save dialog.
+  ipcMain.handle('room:export', async () => {
+    const md = roomChat.exportMarkdown(roomHistory.entries, {
+      title: i18n.translate(lang, 'roomExportTitle'),
+      you: i18n.translate(lang, 'roomYou'),
+      relay: i18n.translate(lang, 'roomRelayTag'),
+      round: i18n.translate(lang, 'roomRelayRound'),
+      chainDone: i18n.translate(lang, 'roomChainDone'),
+    });
+    const stamp = todayStr();
+    const res = await dialog.showSaveDialog(win, {
+      defaultPath: 'ruang-obrolan-' + stamp + '.md',
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, reason: 'cancelled' };
+    try {
+      fs.writeFileSync(res.filePath, md);
+      return { ok: true };
+    } catch (_) {
+      return { ok: false, reason: 'error' };
+    }
   });
   // External links from the settings page: https only, and only the
   // handful of hosts the shell itself names. Anything else is refused.

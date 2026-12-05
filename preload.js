@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('museMulti', {
   sendRoom: (text, selected) => ipcRenderer.invoke('room:send', { text, selected }),
   cancelRoomSend: () => ipcRenderer.invoke('room:cancel'),
   clearRoom: () => ipcRenderer.invoke('room:clear'),
+  exportRoom: () => ipcRenderer.invoke('room:export'),
   openUrl: (url) => ipcRenderer.invoke('app:open-url', url),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   openUpdate: () => ipcRenderer.invoke('update:open'),
