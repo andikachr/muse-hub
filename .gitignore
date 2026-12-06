@@ -8,3 +8,8 @@ android/build-manual/
 android/local.properties
 *.keystore
 rilis/MuseHub-v*/
+hub-sync/hub-data.json
+hub-sync/staging.json
+hub-sync/hub-data-prev.json
+hub-sync/ack.json
+hub-sync/decisions-in.jsonl

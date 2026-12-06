@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.gegevision.musemulti'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.gegevision.musemulti'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.1'
+    }
+
+    buildTypes {
+        debug {
+            // Debug signing is automatic (Gradle debug keystore).
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // androidx.webkit gives us the multi-profile API (ProfileStore /
+    // WebViewCompat.setProfile) when the device's WebView provider
+    // supports WebViewFeature.MULTI_PROFILE.
+    implementation 'androidx.webkit:webkit:1.11.0'
+}

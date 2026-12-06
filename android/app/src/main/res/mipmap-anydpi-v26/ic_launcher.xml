@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ikon adaptif dari karya kucing kit final desktop (icon-1024.png):
+     latar biru aksen #2F7BFF persis warna karya, foreground = karya yang
+     sama diskalakan ke zona aman. Lihat DESAIN-DESKTOP.md bagian 5. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_bg" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>

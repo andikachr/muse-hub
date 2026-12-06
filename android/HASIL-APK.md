@@ -1,0 +1,386 @@
+# Muse Hub Android — HASIL Tahap Bangun
+
+Tanggal: 6 Desember 2026. Status: **APK debug BERHASIL dibangun + terverifikasi
+di VM ini.** Vonis lapangan (instal + login 8 akun di HP Owner) = milik Owner;
+belum ada perangkat untuk uji di sini, jadi tidak ada klaim fitur jalan di
+perangkat beneran.
+
+## Artefak
+
+- APK: `app/build/outputs/apk/debug/app-debug.apk` — **21.051 byte**,
+  md5 `2a05e0044f11ff2714add3f13daf0ece`, paket `id.gegevision.musehub`,
+  versi **1.0.0 (versionCode 1)**, minSdk 28, targetSdk 34.
+- Salinan deliverable: `~/workspace/your_files/Muse-Hub-Android-v1.0.0.apk`
+  (md5 identik dengan hasil build).
+- Ditandatangani keystore debug tetap proyek (`debug.keystore`, keystore yang
+  sama sejak v0.1 — sertifikat CN=Android Debug) → instal timpa antar versi
+  aman, sesi login tidak terbuang tiap update.
+- Sumber: folder ini — 13 berkas Java orisinal kita (tanpa dependensi luar,
+  murni Android framework), pola arsitektur diadaptasi dari repo referensi
+  Muse Productive Android (baca-saja; tidak ada kode/skrip mereka yang
+  disalin atau dijalankan). Proyek v0.1 lama diarsipkan utuh di `arsip-v01/`.
+- Rencana + pemetaan arsitektur: `../RENCANA-APK-HIDUP.md`.
+
+## Yang dibangun (scope V1, terkunci)
+
+1. **8 WebView akun** (Muci/Jojo/Miyung/Ponyo/Milky/Piu/Momo/Bubu) — tiap akun
+   **proses Android sendiri** (`android:process=":akun_<slug>"` di manifest,
+   activity ASLI per akun — bukan alias, karena `android:process` tidak sah
+   di `<activity-alias>`) dengan `WebView.setDataDirectorySuffix("akun-<slug>")`
+   yang dipasang di `HubApplication.onCreate()` dari nama proses, sebelum
+   WebView apa pun dibuat, di semua proses termasuk proses utama.
+   → cookie + penyimpanan login terpisah per akun. Inilah obat kegagalan
+   v0.1 (MULTI_PROFILE tidak didukung WebView perangkat uji).
+2. **Layar utama**: kisi 8 akun (avatar lingkaran inisial berwarna + nama +
+   status jujur "Belum pernah dibuka" / "Sudah pernah dibuka"). Ketuk →
+   jendela akun membuka https://muse.ai.
+3. **Jendela akun**: bilah atas ramping (nama akun + Muat ulang) + WebView
+   penuh. WebView tidak di-destroy saat jendela ditutup — pola tempel/lepas
+   (`AccountRuntime` + `MutableContextWrapper`); halaman tetap hidup selama
+   proses hidup. Konfigurasi: JavaScript, DOM storage, cookie pihak ketiga,
+   multi-window, unduhan lewat DownloadManager ke folder Downloads,
+   pemilih berkas, izin mikrofon hanya untuk muse.ai (dikte) bila izin
+   aplikasi sudah diberikan. Popup OAuth dibuka sebagai WebView lapis di
+   jendela yang sama supaya tetap satu profil cookie. Tombol Kembali:
+   tutup popup → riwayat WebView → keluar.
+4. **Login dilakukan Owner sendiri** di dalam aplikasi; aplikasi tidak
+   menyentuh kata sandi dan tidak menyimpan kredensial apa pun.
+5. **TIDAK ada** hub/relay/kalibrasi/notifikasi di V1 — itu fase 2
+   (lihat RENCANA-APK-HIDUP.md).
+
+## Toolchain (keadaan terverifikasi hari ini)
+
+- Gradle TIDAK dipakai (daemon loopback korup di VM ini — terbukti sejak v0.1).
+- JDK 17 sistem (OpenJDK 17.0.21.1) ✓; Android SDK persisten di
+  `~/workspace/tools/android-sdk/` (build-tools 34.0.0, platforms/android-34) ✓.
+  Tidak perlu unduh ulang — SDK di workspace bersifat persisten, tidak seperti
+  /opt. Bila suatu saat hilang: unduh zip komponen dari dl.google.com
+  (sdkmanager gagal di VM ini) dan susun ulang ke folder yang sama.
+- Build: `./build-apk.sh` (orisinal proyek ini) — 6 tahap:
+  aapt2 compile+link → javac --release 8 → d8 → gabung dex → zipalign →
+  apksigner sign+verify. Lolos sekali jalan.
+
+## Verifikasi yang benar-benar jalan di sini
+
+- `aapt2 dump badging`: paket `id.gegevision.musehub`, versionCode 1,
+  versionName 1.0.0, sdkVersion 28, targetSdkVersion 34, 3 izin
+  (INTERNET, ACCESS_NETWORK_STATE, RECORD_AUDIO) ✓
+- `apksigner verify` + `--print-certs`: tanda tangan debug sah ✓
+- Isi APK: classes.dex (19.884 byte), AndroidManifest.xml biner,
+  resources.arsc, ikon adaptif ✓
+- `aapt2 dump xmltree` atas manifest biner di dalam APK: **tepat 8 atribut
+  `android:process`** (`:akun_muci` … `:akun_bubu`) + 8 activity akun ✓
+- Penanda di dex: `setDataDirectorySuffix`, `https://muse.ai`, `akun-` ✓
+- Salinan deliverable md5-identik dengan hasil build ✓
+
+## Yang BELUM terbukti (jujur)
+
+- **Tidak ada uji di perangkat beneran.** Login muse.ai di WebView Android
+  (termasuk popup OAuth Google), pemilih berkas, unduhan, dikte, dan rasa
+  pakai — semuanya baru bisa divonis Owner di HP-nya.
+- 8 proses WebView Chromium yang hidup bersamaan memakan RAM terasa
+  (±80–150 MB per proses yang terbuka); Android akan membunuh proses latar —
+  sesi login aman di data directory, tapi halaman akun yang terbunuh prosesnya
+  akan memuat ulang dari awal saat dibuka lagi.
+- Status di layar utama hanya "pernah dibuka" — bukan pemeriksaan sesi
+  sungguhan (tidak ada cara sah memeriksanya dari luar WebView).
+- Ikon launcher = glif vektor "M" sederhana, bukan ikon kucing Muse Hub
+  desktop. Ganti ikon = poles terpisah, tidak mengubah fungsi.
+
+## v1.1.0 (6 Desember 2026) — model slot generik dinamis
+
+Perintah Owner: buang model hardcode 8 nama — Beranda harus bersih seperti
+desktop (akun ditambah dari dalam aplikasi), dan source harus layak push ke
+GitHub publik (tanpa nama kantor ter-hardcode).
+
+### Artefak
+
+- APK: `app/build/outputs/apk/debug/app-debug.apk` — **25.147 byte**,
+  md5 `5d3949df227054b00b6dd7bfed535b5c`, paket `id.gegevision.musehub`,
+  versi **1.1.0 (versionCode 2)**, minSdk 28, targetSdk 34.
+- Salinan deliverable: `~/workspace/your_files/Muse-Hub-Android-v1.1.0.apk`
+  (md5 identik). Keystore debug tetap yang sama → instal timpa dari v1.0.0
+  aman (terbukti di MuMu, lihat bawah).
+
+### Yang berubah
+
+1. **12 slot generik**: activity ASLI `Slot1Account`…`Slot12Account`,
+   proses `:akun_slot1`…`:akun_slot12`. `HubApplication` menurunkan suffix
+   generik dari nama proses (`:akun_slotN` → `akun-slotN`). Kelas
+   `Akun.java` + 8 kelas akun bernama DIHAPUS.
+2. **Roster = data lokal**: `Roster.java` menyimpan `roster.json` di
+   filesDir proses utama — {slot, nama, warna, dibuat, pernahDibuka}.
+   Warna avatar deterministik dari nomor slot (`Slot.warnaUntuk`).
+3. **Beranda bersih ala desktop**: kosong → judul + penjelasan + tombol
+   "Tambah Akun"; terisi → hanya kartu akun yang sudah ditambah + tombol
+   tambah. Tambah = dialog nama → slot bebas terendah → kartu muncul.
+4. **Kelola**: tekan-lama kartu → Ganti Nama / Hapus Akun (dengan dialog
+   konfirmasi). Hapus = entri keluar roster, slot bebas lagi, dan aplikasi
+   mengupayakan hapus folder data WebView slot itu
+   (`app_webview_akun-slotN` di data dir aplikasi, rekursif best-effort).
+   Slot penuh (12) → dialog "Semua slot terpakai" yang jelas.
+5. Sisanya sama dengan V1: pola tempel/lepas WebView, popup OAuth satu
+   jendela, login diisi user sendiri. Nama tampilan akun diteruskan ke
+   jendela akun lewat extra intent (bilah atas menampilkan nama itu).
+
+### Verifikasi (bukti nyata)
+
+- Build pipa manual 6 tahap lolos sekali jalan; `aapt2 dump badging`:
+  versionCode 2, versionName 1.1.0, sdk 28/34 ✓; `apksigner verify` sah ✓
+- Manifest biner di dalam APK: **tepat 12 atribut `android:process`**
+  (`:akun_slot1`…`:akun_slot12`) + 12 activity slot ✓
+- **grep source `app/src/main`: nol nama akun kantor** (Muci/Jojo/Miyung/
+  Ponyo/Milky/Piu/Momo/Bubu) di kode, resource, maupun string ✓
+- Penanda dex: `setDataDirectorySuffix`, `akun-slot`, `roster.json`,
+  `https://muse.ai` ✓
+- **Instal ke MuMu** (PC Owner, adb 127.0.0.1:7555): `install -r` Success,
+  dumpsys membuktikan versionCode 2 / versionName 1.1.0 terpasang timpa
+  di atas v1.0.0 ✓
+- **Alur dinamis diuji ujung-ke-ujung via adb UI automation** (screenshot
+  tersimpan di folder proyek ini):
+  - `v110-01-beranda-kosong.png` — Beranda bersih: nol kartu, hanya judul +
+    penjelasan + tombol Tambah Akun ✓
+  - `v110-02-roster-satu-akun.png` — sesudah tambah akun bernama "Tes":
+    kartu "Tes" muncul (avatar T, warna slot 1, "Belum pernah dibuka") ✓
+  - `v110-04-jendela-akun-tes.png` — ketuk kartu: jendela akun berjudul
+    "Tes" membuka halaman login muse.ai ✓
+  - `ps -A` di emulator membuktikan proses terpisah hidup bersamaan:
+    `id.gegevision.musehub` (utama) + `id.gegevision.musehub:akun_slot1` ✓
+  - `v110-03-beranda-bersih-lagi.png` — hapus "Tes" lewat tekan-lama →
+    Hapus Akun → konfirmasi: Beranda kosong lagi + toast "Akun dihapus" ✓
+
+### Sisa batas (jujur)
+
+- **Langit-langit 12 slot** adalah batas mekanisme proses: proses Android
+  harus dideklarasikan di manifest saat build, tidak bisa ditambah runtime.
+  Menambah slot = build baru. Di dalam 12 slot itu akun bebas berganti.
+- **Penghapusan folder data WebView saat akun dihapus bersifat
+  best-effort**: dilakukan proses utama secara rekursif, tapi (a) aplikasi
+  tidak `debuggable`, jadi folder data tidak bisa diintip dari luar untuk
+  membuktikan bersih tuntas; (b) bila proses slot sedang hidup saat akun
+  dihapus, WebView di proses itu masih memegang sesinya di memori —
+  cookie di disk terhapus, tapi sesi proses yang berjalan baru hilang saat
+  prosesnya mati (dibunuh sistem / aplikasi ditutup penuh).
+- Roster berupa JSON polos di filesDir — cukup untuk label tampilan;
+  bukan brankas kredensial (aplikasi memang tidak menyimpan kredensial).
+- Vonis login beneran di HP Owner tetap berlaku seperti V1: di MuMu
+  halaman login muse.ai terbukti termuat di jendela slot; login sampai
+  masuk belum diuji (itu langkah Owner sendiri).
+
+## v1.2.0 (6 Desember 2026) — UI/UX disamakan dengan Muse Hub desktop
+
+Perintah Owner: samakan UI/UX Android dengan desktop dulu (push GitHub
+ditunda sampai selaras). Token desain diekstrak persis dari source desktop
+dan ditulis ke `DESAIN-DESKTOP.md` di folder ini — ringkasannya:
+
+### Token yang disamakan (sumber desktop → penerapan Android)
+
+- **Warna kerangka** (`index.html` `:root`, tema terang bawaan desktop):
+  `--bg #f2f3f5`, `--panel #ffffff`, `--panel2 #f7f8fa`, `--line #e7e9ec`,
+  `--txt #17191d`, `--sub #6b7280`, `--mut #9aa0aa`, `--accent #2f7bff`,
+  `--green #22c55e`, `--danger #f04438`. Android v1.0/v1.1 memakai tema
+  gelap navy buatannya sendiri (#10151C/#1B2430) — kini dibuang; seluruh
+  permukaan memakai token di atas (kelas `Tema.java`). Status bar +
+  navigation bar ikut `--bg`/`--panel` dengan ikon gelap.
+- **Komposisi Beranda** (`index.html` `#homePage`): baris merek ala `.logo`
+  sidebar (mark kucing 28dp radius 8 + "Muse Hub" 15sp/700) → baris judul
+  `.crumb` ("Beranda" 21sp/700 + tombol `.btn.primary` "+ Tambah akun"
+  rata kanan) → `.subnote` 13sp `--sub` line-height 1.55 → seksi
+  `.secttl` "Pilih Akun" 16sp/700 → kartu → panel disclaimer `.panel`
+  (radius 16, padding 18, isi teks desktop dengan "PC ini" → "perangkat
+  ini") → `.footer` 12sp `--mut` tengah.
+- **Kartu akun** (`.rowitem`): panel putih radius 14, padding 12/14/11,
+  avatar 38dp, nama 14sp/600, baris status pola `.dot`+`.st` sidebar
+  (titik 7dp hijau `--green` / redup `--mut` + teks 11.5sp `--mut`).
+  Di HP kartu jadi satu kolom lebar penuh (kisi desktop min 288px/kolom
+  memang menyisakan satu kolom di lebar HP).
+- **Tombol** (`.btn`): putih + border `--line`, 13.5sp/600, padding 8×14,
+  radius 9; `.btn.primary` latar `--accent` teks putih; `.btn.small`
+  padding 5×10, 12.5sp, radius 8. Efek tekan memakai ripple ke `--panel2`
+  (padanan hover desktop).
+- **Keadaan kosong**: panel pola `.hubempty` desktop (radius 14, padding
+  22×18, judul 16sp/700, isi 13.5sp `--sub` line-height 1.6).
+- **Avatar akun**: diporting utuh dari avatar piksel bawaan desktop
+  (v1.5.2, `lib/pixel-avatar.js`) ke Canvas — ubin radius 24% berisi
+  inisial piksel 7×9 (tabel glif `Font9.java` DIHASILKAN dari FONT9
+  desktop, bukan transkripsi tangan), outline `#221507`, bayangan keras
+  `mix(c1,#140b02,.55)`, gradasi huruf `mix(#fff,c2,.15+.85·r/8)`,
+  inisial ala `initialsOf` (kata pertama, kapital + huruf kedua kecil).
+- **Palet avatar** = `PALETTE` desktop (`main.js`): 8 pasangan c1/c2
+  (blue `#2f6fed/#7aa5ff`, purple `#9b5de5/#c77dff`, green
+  `#2f9e6e/#5ec98f`, orange `#e07b39/#f2a65e`, pink `#e5538a/#f28bb4`,
+  teal `#2a9d8f/#57c4b8`, red `#d64550/#ef7d85`, gold `#c9a227/#e5c65b`),
+  dipilih berurutan per nomor slot — menggantikan palet buatan v1.1.
+- **Ikon launcher**: karya kucing resmi yang sama dengan desktop —
+  `icon-concepts/kit-final/icon-1024.png` (md5 identik dengan
+  `assets/icon.png` desktop) di-scale ke mipmap mdpi–xxxhdpi +
+  `ic_launcher_round` (potongan lingkaran) + ikon adaptif (latar
+  `#2F7BFF` = biru karya = `--accent`, foreground karya diskalakan ke
+  zona aman). Glif vektor "M" lama dihapus. Mark yang sama dipakai di
+  baris merek Beranda (PNG khusus `drawable-xxxhdpi/ic_brand.png`,
+  karena `@mipmap/ic_launcher` API 26+ menunjuk XML adaptif dan tidak
+  bisa di-decode jadi Bitmap).
+- **Chrome jendela akun**: bilah `--panel` dengan garis bawah `--line`
+  (nuansa `.webstrip` desktop): tombol kembali `.btn.small`, avatar
+  piksel mini 28dp (aksen akun itu), nama 14sp/600 `--txt`, tombol
+  "Muat ulang" `.btn.small` di kanan.
+
+### Verifikasi (bukti nyata)
+
+- Build pipa manual 6 tahap lolos; `aapt2 dump badging`: versionCode 3,
+  versionName **1.2.0**, sdk 28/34 ✓; `apksigner verify` sah (keystore
+  debug tetap yang sama) ✓. APK final **251.727 byte**,
+  md5 `11c10b961971eb17660f1b50d9b3f3e9` (salinan deliverable
+  `~/workspace/your_files/Muse-Hub-Android-v1.2.0.apk`).
+- **Instal -r ke MuMu** (adb PC Owner, 127.0.0.1:7555): Success;
+  dumpsys membuktikan versionCode 3 / 1.2.0 ✓.
+- **Alur dinamis diuji ulang ujung-ke-ujung** (screenshot di folder ini):
+  - `v120-01-beranda-kosong.png` — Beranda terang: mark kucing + judul +
+    tombol utama + panel kosong + disclaimer + footer ✓
+  - `v120-02-roster-satu-akun.png` — tambah "Tes": kartu putih dengan
+    avatar piksel "Te" ubin biru `#2f6fed` + titik status redup ✓
+  - `v120-03-jendela-akun.png` — jendela akun: bilah putih (kembali ‹,
+    avatar mini, "Tes", Muat ulang) di atas halaman login muse.ai ✓
+  - `v120-04-beranda-bersih-lagi.png` — hapus "Tes" lewat tekan-lama →
+    Beranda kosong lagi + toast "Akun dihapus" (ikon toast = kucing
+    biru, ikon launcher baru terbukti hidup) ✓
+- **Tanpa regresi fungsi**: roster dinamis, tambah/ganti nama (dialog
+  kelola yang sama), hapus akun + bebas slot, isolasi per-proses, dan
+  WebView tempel/lepas tidak disentuh selain pewarnaan bilah — seluruh
+  alur di atas berjalan di build ini.
+
+### Yang TIDAK bisa disamakan persis (jujur)
+
+- **Mode gelap desktop belum diporting.** Desktop punya saklar gelap
+  (`body.dark`, tokennya tercatat di DESAIN-DESKTOP.md); Android v1.2.0
+  mengikuti tema bawaan desktop saja (terang). Menambah saklar = fitur
+  baru, bukan penyelarasan, jadi ditunda.
+- **Bayangan kartu** desktop (`0 1px 3px rgba(23,25,29,.06)`) diganti
+  border 1dp `--line` tanpa bayangan: bayangan CSS selembut itu tidak
+  punya padanan persis di drawable Android; border adalah pendekatan
+  visual terdekat (sidebar desktop sendiri memakai pola inset border
+  yang sama untuk keadaan aktif).
+- **Tile statistik + kuota Beranda desktop tidak ada di Android** —
+  desktop menampilkannya dari data sesi/token yang hanya ada di proses
+  utama Electron; Android memang tidak membaca token akun (di luar
+  scope, sama seperti V1).
+- **Font**: desktop memakai Segoe UI; Android memakai font sistem
+  perangkat (Roboto di MuMu) — padanan `system-ui` di CSS desktop,
+  bukan penyimpangan token.
+- **Strip web 34px terpisah** (`.webstrip`) digabung ke bilah akun
+  52dp: di HP dua bilah bertumpuk memakan ruang WebView; nama sesi +
+  titik/URL strip tidak ditampilkan karena AccountRuntime tidak
+  mengekspos status muat ke bilah (yang tampil nama akun + aksennya,
+  sesuai kebutuhan).
+
+## Langkah Owner berikutnya
+
+1. Salin `Muse-Hub-Android-v1.1.0.apk` ke HP, instal (izinkan "instal dari
+   sumber tidak dikenal" untuk pengelola berkas yang dipakai). Ini APK
+   bertanda tangan debug — cukup untuk uji lapangan, bukan untuk sebar.
+   (Di MuMu PC Owner, v1.1.0 sudah terinstal + teruji alur dinamisnya.)
+2. Buka Muse Hub → **Tambah Akun** → beri nama tampilan → ketuk kartunya →
+   **login** dengan akun Muse masing-masing (Owner sendiri yang login,
+   seperti biasa). Ulangi untuk akun lain (maks 12).
+3. Uji balik lagi ke akun yang sudah login: sesi harus tetap masuk (tidak
+   minta login ulang) dan tidak tertukar dengan akun lain — itu bukti
+   isolasi per-proses bekerja di perangkat.
+4. Laporkan hasil lapangan (login bisa/tidak, sesi tertukar/tidak, ada
+   crash/tidak) untuk perbaikan versi berikutnya.
+
+---
+
+# HASIL v1.3.0 — Status + Statistik (Kuota Token) per Akun
+
+Dibangun 6 Des 2026 atas teguran Owner bahwa statistik per akun belum
+pernah dikerjakan, padahal repo referensi yang ia bagikan membuktikan
+bisa. Mekanisme lengkap + bukti berkas: `MEKANISME-STATISTIK.md`.
+
+## Acuan mekanisme (dibedah murni baca teks, tidak ada yang dijalankan)
+
+- **gustitriprayoga/muse-multi** (referensi tampilan token yang Owner
+  bagikan 3 Des; acuan utama jalur Android): skrip pengamat disuntikkan
+  ke WebView akun yang login → resolusi ID Server Action
+  `fetchSubscriptionAction` dari chunk JS halaman sendiri (fallback hash
+  `406cd4…f499` — identik dengan DEFAULT_ACTION_HASH desktop kita) →
+  POST `/` dari dalam sesi → parse RSC → model kuota → dilaporkan ke
+  UI native lewat JavascriptInterface. Cadangan: pindai DOM halaman
+  "Usage" + MutationObserver.
+- **Pian (Muse Productive Android)**: status titik dari probe login di
+  dalam proses akun (composer chat ada = login) + berkas heartbeat
+  bersama yang dibaca proses utama; aturan kejujuran: hijau hanya dari
+  sinyal segar — berkas basi mentok kuning.
+- **Desktop Muse Hub**: label status + model label-server untuk kuota,
+  ambang peringatan 80%, penanda basi ("belum bisa disegarkan — data
+  terakhir …"), dan teks "Kuota token: belum dimuat" tanpa bar bila
+  belum pernah ada data.
+
+## Yang dibangun (kode ditulis sendiri, Java polos nol dependensi)
+
+- `Kuota.java` — skrip pengamat versi kita (resolusi aksi + hash
+  cadangan yang sama, POST `/` `includeAgreement:false`, parse RSC di
+  JS, fallback DOM "Usage" + MutationObserver, dedupe, lapor hanya via
+  `HubBridge.onKuota`), model kuota (Weekly %, teks reset, Additional
+  %, sisa absolut dari label server, penanda permanen, `fetchedAt`,
+  `stale`), probe login DOM + probe sesi `/api/session`.
+- `StatusAkun.java` — berkas status bersama `status/slot<N>.json`
+  {ts, muat, login, url, kuota} ditulis proses akun, dibaca Beranda;
+  vonis 4 keadaan (hijau "Sudah login" hanya bila laporan segar ≤3
+  menit; merah "Perlu login"; kuning untuk basi/tak jelas; abu
+  "Belum dibuka"/"Belum termuat sesi ini"). Hijau TIDAK PERNAH lahir
+  dari laporan basi.
+- `AccountRuntime.java` — prober berkala 45 detik di proses akun
+  (heuristik URL → probe `/api/session` → probe DOM), suntik pengamat
+  di `onPageFinished` muse.ai, pemicu kuota berkebijakan (hanya saat
+  login terbukti; cache <5 menit dipakai ulang; jeda minimum 60 detik;
+  kegagalan → model lama ditandai basi, angka tidak dihapus/dikarang).
+- `MainActivity.java` — kartu akun: titik + teks status berwarna
+  semantik desktop, lalu blok "Kuota Token": nama paket + cap "Sync
+  HH.mm", bar Weekly (aksen; kuning `--warn` + teks `--warn-t` tebal
+  bila ≥80% atau status kuota bukan SUFFICIENT) dengan label
+  "% used • Reset …", bar Additional (warna palet slot) dengan label
+  "% used • <sisa dari label server>" + " • Permanen" bila berlaku,
+  baris basi bila gagal segar. Tanpa model: "Kuota token: belum
+  dimuat" tanpa bar. Beranda menyegarkan diri tiap 30 detik hanya bila
+  berkas status berubah tandanya. Hapus akun kini juga menghapus
+  berkas statusnya.
+- Token warna baru di `Tema.java`: `WARN #F5B83D`, `WARN_T #A86E00`
+  (pasangan peringatan tema terang desktop).
+
+Catatan perubahan dari catatan v1.2.0 di atas: kalimat "Android memang
+tidak membaca token akun" kini tidak berlaku untuk KUOTA — v1.3.0
+membaca kuota dari DALAM sesi login akun itu sendiri (pola repo
+referensi), bukan dari berkas token; kredensial tetap tidak pernah
+dibaca/disimpan aplikasi.
+
+## Verifikasi (MuMu, 6 Des 2026)
+
+- Build pipa manual 6 tahap lolos sekali jalan; APK 264.015 byte,
+  md5 `19a71303d0b1f90603634b78e5248e29`; badging
+  `versionCode='4' versionName='1.3.0'`; `apksigner verify` OK;
+  salinan `~/workspace/your_files/Muse-Hub-Android-v1.3.0.apk`
+  md5 identik. Dex memuat penanda mekanisme baru
+  (`fetchSubscriptionAction`, `__hubSyncKuota`, `api/session`).
+- Instal `-r` ke MuMu (127.0.0.1:7555) Success; dumpsys:
+  versionCode=4, versionName=1.3.0.
+- Alur dinamis dibuktikan ulang dengan akun uji "Tes" (screenshot
+  awalan `v130-` di folder ini):
+  1. `v130-01-kartu-baru.png` — kartu baru: titik abu "Belum dibuka"
+     + "Kuota token: belum dimuat" (elemen baru tampil, tanpa angka).
+  2. `v130-02-jendela-akun.png` — jendela akun (proses sendiri)
+     memuat halaman login muse.ai.
+  3. `v130-03-status-login.png` — kembali ke Beranda, kartu berubah
+     jadi titik MERAH "Perlu login": probe proses akun → berkas
+     status → render Beranda TERBUKTI jalan ujung-ke-ujung; kuota
+     tetap jujur "belum dimuat".
+  4. `v130-04-bersih.png` — akun uji dihapus, Beranda bersih lagi.
+- **Batas bukti (jujur):** angka kuota asli (persen Weekly/Additional,
+  titik hijau "Sudah login") BELUM terbukti di MuMu karena tidak ada
+  akun yang login di emulator — yang terbukti adalah seluruh pipa
+  plumbing-nya pada jalur belum-login. Bukti penuh butuh uji lapangan
+  Owner: login satu akun di HP/emulator, tunggu ±1 menit, kartu harus
+  menampilkan titik hijau + blok Kuota Token berisi angka dari sesi
+  itu. Hash aksi cadangan bisa berubah saat frontend muse.ai berganti
+  bangun; resolusi dari chunk halaman adalah jalur utama dan hash
+  hanya cadangan — bila keduanya gagal, kartu jujur menampilkan data
+  terakhir bertanda basi, bukan angka karangan.

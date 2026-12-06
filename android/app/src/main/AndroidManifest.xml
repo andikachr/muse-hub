@@ -1,25 +1,74 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.gegevision.musemulti">
+<!-- Manifest sumber TANPA atribut package — disuntik build-apk.sh ke salinan
+     kerja supaya pipa manual (aapt2 link) yang menentukan versi+paket. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
-        android:allowBackup="true"
-        android:label="Muse Multi Mobile"
-        android:supportsRtl="true"
+        android:name=".HubApplication"
+        android:label="Muse Hub"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@android:style/Theme.Material.NoActionBar"
+        android:hardwareAccelerated="true"
         android:usesCleartextTraffic="false">
 
         <activity
             android:name=".MainActivity"
-            android:exported="true"
-            android:configChanges="orientation|screenSize|keyboardHidden">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 12 slot akun generik. Satu activity ASLI per slot, tiap slot
+             proses Android sendiri. android:process TIDAK sah di
+             <activity-alias> (alias mewarisi proses target) — karena itu
+             bukan alias. Proses sendiri = data directory WebView sendiri
+             = cookie/login terpisah. Akun user menempati slot saat runtime;
+             tidak ada nama akun apa pun di manifest ini. -->
+        <activity android:name=".Slot1Account" android:exported="false"
+            android:launchMode="singleTop" android:process=":akun_slot1"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
+        <activity android:name=".Slot2Account" android:exported="false"
+            android:launchMode="singleTop" android:process=":akun_slot2"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
+        <activity android:name=".Slot3Account" android:exported="false"
+            android:launchMode="singleTop" android:process=":akun_slot3"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
+        <activity android:name=".Slot4Account" android:exported="false"
+            android:launchMode="singleTop" android:process=":akun_slot4"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
+        <activity android:name=".Slot5Account" android:exported="false"
+            android:launchMode="singleTop" android:process=":akun_slot5"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
+        <activity android:name=".Slot6Account" android:exported="false"
+            android:launchMode="singleTop" android:process=":akun_slot6"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
+        <activity android:name=".Slot7Account" android:exported="false"
+            android:launchMode="singleTop" android:process=":akun_slot7"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
+        <activity android:name=".Slot8Account" android:exported="false"
+            android:launchMode="singleTop" android:process=":akun_slot8"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
+        <activity android:name=".Slot9Account" android:exported="false"
+            android:launchMode="singleTop" android:process=":akun_slot9"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
+        <activity android:name=".Slot10Account" android:exported="false"
+            android:launchMode="singleTop" android:process=":akun_slot10"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
+        <activity android:name=".Slot11Account" android:exported="false"
+            android:launchMode="singleTop" android:process=":akun_slot11"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
+        <activity android:name=".Slot12Account" android:exported="false"
+            android:launchMode="singleTop" android:process=":akun_slot12"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
+
     </application>
 </manifest>
