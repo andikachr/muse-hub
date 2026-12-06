@@ -145,46 +145,48 @@ public final class StatusAkun {
         if (l == null || !l.ada) {
             v.kunci = "mati";
             v.warna = Tema.MUT;
-            v.teks = pernahDibuka ? "Belum termuat sesi ini" : "Belum dibuka";
+            v.teks = pernahDibuka
+                    ? Bahasa.t("stBelumTermuat") : Bahasa.t("stBelumDibuka");
             return v;
         }
         boolean segar = now - l.ts <= SEGAR_MS;
         if (!l.muat) {
             v.kunci = "mati";
             v.warna = Tema.MUT;
-            v.teks = "Belum termuat sesi ini";
+            v.teks = Bahasa.t("stBelumTermuat");
             return v;
         }
         if (segar) {
             if (LOGIN_YA.equals(l.login)) {
                 v.kunci = "ok";
                 v.warna = Tema.GREEN;
-                v.teks = "Sudah login";
+                v.teks = Bahasa.t("stSudahLogin");
             } else if (LOGIN_TIDAK.equals(l.login)) {
                 v.kunci = "bad";
                 v.warna = Tema.DANGER;
-                v.teks = "Perlu login";
+                v.teks = Bahasa.t("stPerluLogin");
             } else {
                 v.kunci = "warn";
                 v.warna = Tema.WARN;
-                v.teks = "Memeriksa sesi";
+                v.teks = Bahasa.t("stMemeriksa");
             }
             return v;
         }
         // Laporan basi: proses akun tidak sedang melapor — jangan hijau.
-        String jam = jamSingkat(l.ts);
+        String akhiran = Bahasa.t("stDataTerakhir")
+                .replace("{jam}", jamSingkat(l.ts));
         if (LOGIN_YA.equals(l.login)) {
             v.kunci = "warn";
             v.warna = Tema.WARN;
-            v.teks = "Sudah login · data terakhir " + jam;
+            v.teks = Bahasa.t("stSudahLogin") + akhiran;
         } else if (LOGIN_TIDAK.equals(l.login)) {
             v.kunci = "warn";
             v.warna = Tema.WARN;
-            v.teks = "Perlu login · data terakhir " + jam;
+            v.teks = Bahasa.t("stPerluLogin") + akhiran;
         } else {
             v.kunci = "mati";
             v.warna = Tema.MUT;
-            v.teks = "Status belum jelas · data terakhir " + jam;
+            v.teks = Bahasa.t("stBelumJelas") + akhiran;
         }
         return v;
     }

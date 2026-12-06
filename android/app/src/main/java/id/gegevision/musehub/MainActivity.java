@@ -60,11 +60,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(Tema.BG);
-        getWindow().setNavigationBarColor(Tema.BG);
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                        | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        Tema.muat(this);
+        Tema.aturBar(this, Tema.BG);
         bangunUlang();
     }
 
@@ -86,6 +83,12 @@ public class MainActivity extends Activity {
      *  tampilan Beranda benar-benar perlu dibangun ulang. */
     private String tandaSemuaStatus() {
         StringBuilder sb = new StringBuilder();
+        // Data papan ikut ditandatangani: impor berkas / keputusan baru
+        // di PapanActivity harus menyegarkan kartu + lencana Beranda.
+        java.io.File berkasPapan = DataPapan.berkasData(this);
+        sb.append("papan:").append(berkasPapan.isFile()
+                ? berkasPapan.lastModified() + ":" + berkasPapan.length() : "-")
+                .append('/').append(DataPapan.jumlahKeputusan(this)).append(';');
         if (roster != null) {
             for (Roster.Entri e : roster.daftar) {
                 StatusAkun.Laporan l = StatusAkun.baca(this, e.slot);
@@ -101,6 +104,9 @@ public class MainActivity extends Activity {
     }
 
     private void bangunUlang() {
+        // Tema/bahasa bisa berubah dari Pengaturan selama Beranda hidup.
+        Tema.muat(this);
+        Tema.aturBar(this, Tema.BG);
         roster = Roster.muat(this);
 
         ScrollView scroll = new ScrollView(this);
@@ -122,14 +128,14 @@ public class MainActivity extends Activity {
         kolom.addView(crumb, lpCrumb);
 
         TextView judul = new TextView(this);
-        judul.setText("Beranda");
+        judul.setText(Bahasa.t("beranda"));
         judul.setTextColor(Tema.TXT);
         judul.setTextSize(21);
         judul.setTypeface(judul.getTypeface(), android.graphics.Typeface.BOLD);
         crumb.addView(judul, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView tambah = Tema.tombol(this, "+ Tambah akun", true);
+        TextView tambah = Tema.tombol(this, Bahasa.t("tambahAkun"), true);
         tambah.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -140,19 +146,43 @@ public class MainActivity extends Activity {
 
         // Subnote desktop: 13sp --sub, line-height 1.55.
         TextView sub = new TextView(this);
-        sub.setText("Satu aplikasi buat semua akun Muse kamu. Tiap akun login "
-                + "di sesinya sendiri dan tetap tersimpan di perangkat ini — "
-                + "tambah akun di bawah, lalu ketuk kartunya buat membuka sesinya.");
+        sub.setText(Bahasa.t("subnote"));
         sub.setTextColor(Tema.SUB);
         sub.setTextSize(13);
         sub.setLineSpacing(0, 1.55f);
         kolom.addView(sub, marginAtas(6));
 
+        // Pintu Ruang Obrolan (v1.4.0): satu ruang bersama semua akun di
+        // perangkat ini; lencana bel menunggu dihitung dari berkas bel.
+        int belMenunggu = RuangObrolan.totalBelTertunda(this, roster.daftar);
+        TextView ruang = Tema.tombol(this, belMenunggu > 0
+                ? Bahasa.t("ruangObrolan") + " · " + Bahasa.t("belMenunggu")
+                        .replace("{n}", String.valueOf(belMenunggu))
+                : Bahasa.t("ruangObrolan"), false);
+        ruang.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, RuangActivity.class));
+            }
+        });
+        LinearLayout.LayoutParams lpRuang = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpRuang.topMargin = dp(14);
+        kolom.addView(ruang, lpRuang);
+
+        // Seksi PAPAN KERJA (v1.6.0) — padanan seksi papan di sidebar
+        // desktop: satu kartu per papan dari data hub-data.json (nama +
+        // ikon dari data, lencana merah = item menunggu yang belum
+        // diputus), lalu kartu Daftar Skill. Tanpa berkas data, desktop
+        // menampilkan papan Stok Konten bawaan — di sini pun begitu,
+        // dan halamannya menjelaskan cara mengimpor datanya.
+        kolom.addView(seksiPapan(), marginAtas(18));
+
         if (roster.daftar.isEmpty()) {
             kolom.addView(panelKosong(), marginAtas(16));
         } else {
             TextView seksi = new TextView(this);
-            seksi.setText("Pilih Akun");
+            seksi.setText(Bahasa.t("pilihAkun"));
             seksi.setTextColor(Tema.TXT);
             seksi.setTextSize(16);
             seksi.setTypeface(seksi.getTypeface(), android.graphics.Typeface.BOLD);
@@ -166,8 +196,8 @@ public class MainActivity extends Activity {
             }
 
             TextView kaki = new TextView(this);
-            kaki.setText("Kapasitas " + Slot.MAKS + " akun. Tekan lama kartu akun "
-                    + "untuk ganti nama atau hapus.");
+            kaki.setText(Bahasa.t("kapasitas")
+                    .replace("{maks}", String.valueOf(Slot.MAKS)));
             kaki.setTextColor(Tema.MUT);
             kaki.setTextSize(12);
             kolom.addView(kaki, marginAtas(12));
@@ -176,7 +206,7 @@ public class MainActivity extends Activity {
         kolom.addView(panelDisclaimer());
 
         TextView footer = new TextView(this);
-        footer.setText("Muse Hub v1.3.0 · © 2026 Pican Dev by GegeVision");
+        footer.setText("Muse Hub v" + Versi.NAMA + " · © 2026 Pican Dev by GegeVision");
         footer.setTextColor(Tema.MUT);
         footer.setTextSize(12);
         footer.setGravity(Gravity.CENTER);
@@ -184,6 +214,140 @@ public class MainActivity extends Activity {
 
         setContentView(scroll);
         tandaStatus = tandaSemuaStatus();
+    }
+
+    /**
+     * Seksi PAPAN KERJA Beranda: label seksi + kartu papan dari data
+     * (atau kartu bawaan Stok Konten bila data belum ada, meniru
+     * renderBoardNav desktop) + kartu Daftar Skill.
+     */
+    private View seksiPapan() {
+        LinearLayout seksi = new LinearLayout(this);
+        seksi.setOrientation(LinearLayout.VERTICAL);
+
+        TextView label = new TextView(this);
+        label.setText(Bahasa.t("papanKerja"));
+        label.setTextColor(Tema.MUT);
+        label.setTextSize(12);
+        label.setLetterSpacing(0.07f);
+        seksi.addView(label);
+
+        DataPapan data = DataPapan.muat(this);
+        java.util.Set<String> tercatat = DataPapan.tercatat(this);
+        if (data != null && !data.papan.isEmpty()) {
+            boolean pertama = true;
+            for (final DataPapan.Papan p : data.papan) {
+                int belum = DataPapan.menungguBelumDiputus(p, tercatat);
+                View kartu = kartuPapan(p.ikon, p.nama(), belum,
+                        new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                Intent i = new Intent(MainActivity.this,
+                                        PapanActivity.class);
+                                i.putExtra(PapanActivity.EXTRA_MODE,
+                                        PapanActivity.MODE_PAPAN);
+                                i.putExtra(PapanActivity.EXTRA_PAPAN, p.id);
+                                startActivity(i);
+                            }
+                        });
+                seksi.addView(kartu, marginAtas(pertama ? 8 : 10));
+                pertama = false;
+            }
+        } else {
+            View kartu = kartuPapan("film", Bahasa.t("stokKonten"), 0,
+                    new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            Intent i = new Intent(MainActivity.this,
+                                    PapanActivity.class);
+                            i.putExtra(PapanActivity.EXTRA_MODE,
+                                    PapanActivity.MODE_PAPAN);
+                            i.putExtra(PapanActivity.EXTRA_PAPAN, "stok-konten");
+                            startActivity(i);
+                        }
+                    });
+            seksi.addView(kartu, marginAtas(8));
+        }
+
+        View skill = kartuPapan("layers", Bahasa.t("daftarSkill"), 0,
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Intent i = new Intent(MainActivity.this,
+                                PapanActivity.class);
+                        i.putExtra(PapanActivity.EXTRA_MODE,
+                                PapanActivity.MODE_SKILL);
+                        startActivity(i);
+                    }
+                });
+        seksi.addView(skill, marginAtas(10));
+        return seksi;
+    }
+
+    /** Kartu entri papan: kotak ikon + nama + lencana menunggu + ›. */
+    private View kartuPapan(String ikon, String nama, int lencana,
+                            View.OnClickListener aksi) {
+        LinearLayout kartu = new LinearLayout(this);
+        kartu.setOrientation(LinearLayout.HORIZONTAL);
+        kartu.setGravity(Gravity.CENTER_VERTICAL);
+        kartu.setPadding(dp(14), dp(12), dp(14), dp(12));
+        kartu.setBackground(Tema.latarKartu(this));
+        kartu.setClickable(true);
+        kartu.setFocusable(true);
+        kartu.setOnClickListener(aksi);
+
+        LinearLayout kotak = new LinearLayout(this);
+        kotak.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable latar =
+                new android.graphics.drawable.GradientDrawable();
+        latar.setColor(Tema.PANEL2);
+        latar.setCornerRadius(dp(9));
+        kotak.setBackground(latar);
+        kotak.addView(new IkonPapan(this, ikon, Tema.TXT),
+                new LinearLayout.LayoutParams(dp(19), dp(19)));
+        kartu.addView(kotak, new LinearLayout.LayoutParams(dp(34), dp(34)));
+
+        TextView namaV = new TextView(this);
+        namaV.setText(nama);
+        namaV.setTextColor(Tema.TXT);
+        namaV.setTextSize(14.5f);
+        namaV.setTypeface(namaV.getTypeface(), android.graphics.Typeface.BOLD);
+        namaV.setSingleLine(true);
+        namaV.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams lpNama = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpNama.leftMargin = dp(11);
+        kartu.addView(namaV, lpNama);
+
+        if (lencana > 0) {
+            TextView b = new TextView(this);
+            b.setText(String.valueOf(lencana));
+            b.setTextColor(android.graphics.Color.WHITE);
+            b.setTextSize(11);
+            b.setTypeface(b.getTypeface(), android.graphics.Typeface.BOLD);
+            b.setGravity(Gravity.CENTER);
+            android.graphics.drawable.GradientDrawable lb =
+                    new android.graphics.drawable.GradientDrawable();
+            lb.setColor(0xFFE5484D);
+            lb.setCornerRadius(dp(10));
+            b.setBackground(lb);
+            b.setPadding(dp(5), 0, dp(5), 0);
+            LinearLayout.LayoutParams lpB = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(19));
+            lpB.leftMargin = dp(8);
+            kartu.addView(b, lpB);
+        }
+
+        TextView panah = new TextView(this);
+        panah.setText("›");
+        panah.setTextColor(Tema.MUT);
+        panah.setTextSize(20);
+        LinearLayout.LayoutParams lpP = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpP.leftMargin = dp(8);
+        kartu.addView(panah, lpP);
+        return kartu;
     }
 
     /** Baris merek ala .logo sidebar desktop: mark 28dp radius 8 + nama 15sp/700. */
@@ -217,6 +381,19 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpNama.leftMargin = dp(9);
         baris.addView(nama, lpNama);
+
+        // Pintu Pengaturan (v1.5.0) — padanan nav Pengaturan sidebar desktop.
+        baris.addView(new View(this), new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView pengaturan = Tema.tombolKecil(this, Bahasa.t("pengaturan"));
+        pengaturan.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this,
+                        PengaturanActivity.class));
+            }
+        });
+        baris.addView(pengaturan);
         return baris;
     }
 
@@ -228,16 +405,14 @@ public class MainActivity extends Activity {
         panel.setPadding(dp(18), dp(22), dp(18), dp(22));
 
         TextView t = new TextView(this);
-        t.setText("Belum ada akun");
+        t.setText(Bahasa.t("kosongJudul"));
         t.setTextColor(Tema.TXT);
         t.setTextSize(16);
         t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
         panel.addView(t);
 
         TextView p = new TextView(this);
-        p.setText("Tambah akun Muse pertamamu lewat tombol + Tambah akun di "
-                + "atas — tiap akun login di sesinya sendiri dan tetap "
-                + "tersimpan di perangkat ini, terpisah satu sama lain.");
+        p.setText(Bahasa.t("kosongIsi"));
         p.setTextColor(Tema.SUB);
         p.setTextSize(13.5f);
         p.setLineSpacing(0, 1.6f);
@@ -253,19 +428,14 @@ public class MainActivity extends Activity {
         panel.setPadding(dp(18), dp(18), dp(18), dp(18));
 
         TextView t = new TextView(this);
-        t.setText("Sebelum mulai, baca ini dulu");
+        t.setText(Bahasa.t("disclaimerJudul"));
         t.setTextColor(Tema.TXT);
         t.setTextSize(16);
         t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
         panel.addView(t);
 
         TextView p = new TextView(this);
-        p.setText("Muse Hub bukan aplikasi resmi Meta. Login tetap dilakukan "
-                + "di halaman Muse — aplikasi ini tidak pernah melihat atau "
-                + "menyimpan kata sandimu. Sesi tiap akun tersimpan lokal di "
-                + "perangkat ini dan terpisah satu sama lain. Memakai banyak "
-                + "akun sekaligus sepenuhnya tanggung jawab pemakai; aplikasi "
-                + "ini tidak mengakali verifikasi atau batas apa pun dari Muse.");
+        p.setText(Bahasa.t("disclaimerIsi"));
         p.setTextColor(Tema.SUB);
         p.setTextSize(13.5f);
         p.setLineSpacing(0, 1.6f);
@@ -301,7 +471,7 @@ public class MainActivity extends Activity {
         kartu.addView(atas);
 
         PixelAvatarView avatar = new PixelAvatarView(this);
-        avatar.setAkun(e.nama, Slot.warnaUntuk(e.slot), Slot.warnaTerangUntuk(e.slot));
+        avatar.setAkun(e.nama, e.warna, Slot.warnaTerangUntukWarna(e.warna));
         atas.addView(avatar, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
         LinearLayout tengah = new LinearLayout(this);
@@ -375,7 +545,7 @@ public class MainActivity extends Activity {
         Kuota.Model m = lap.kuota;
         if (m == null) {
             TextView t = new TextView(this);
-            t.setText("Kuota token: belum dimuat");
+            t.setText(Bahasa.t("kuotaBelum"));
             t.setTextColor(Tema.MUT);
             t.setTextSize(11.5f);
             blok.addView(t);
@@ -389,7 +559,7 @@ public class MainActivity extends Activity {
         blok.addView(kepala);
 
         TextView judul = new TextView(this);
-        judul.setText("Kuota Token");
+        judul.setText(Bahasa.t("kuotaJudul"));
         judul.setTextColor(Tema.TXT);
         judul.setTextSize(12);
         judul.setTypeface(judul.getTypeface(), android.graphics.Typeface.BOLD);
@@ -440,14 +610,14 @@ public class MainActivity extends Activity {
                         : kanan + " • " + m.additionalLeftText;
             }
             blok.addView(barisBarKuota(label, kanan,
-                    m.additionalUsedPercent, false, Slot.warnaUntuk(e.slot)),
+                    m.additionalUsedPercent, false, e.warna),
                     marginAtas(7));
         }
 
         if (m.stale) {
             TextView basi = new TextView(this);
-            basi.setText("belum bisa disegarkan — data terakhir "
-                    + StatusAkun.jamSingkat(m.fetchedAt));
+            basi.setText(Bahasa.t("kuotaBasi").replace("{when}",
+                    StatusAkun.jamSingkat(m.fetchedAt)));
             basi.setTextColor(Tema.WARN_T);
             basi.setTextSize(11);
             blok.addView(basi, marginAtas(5));
@@ -518,49 +688,48 @@ public class MainActivity extends Activity {
     private void dialogTambah() {
         if (roster.slotBebasTerendah() < 0) {
             new AlertDialog.Builder(this)
-                    .setTitle("Semua slot terpakai")
-                    .setMessage("Semua slot terpakai — kapasitas aplikasi ini "
-                            + Slot.MAKS + " akun. Hapus akun yang tidak dipakai "
-                            + "dulu untuk menambah akun baru.")
-                    .setPositiveButton("Mengerti", null)
+                    .setTitle(Bahasa.t("slotPenuhJudul"))
+                    .setMessage(Bahasa.t("slotPenuhPesan")
+                            .replace("{maks}", String.valueOf(Slot.MAKS)))
+                    .setPositiveButton(Bahasa.t("mengerti"), null)
                     .show();
             return;
         }
         final EditText input = new EditText(this);
-        input.setHint("Nama tampilan akun");
+        input.setHint(Bahasa.t("namaPetunjuk"));
         input.setSingleLine(true);
         new AlertDialog.Builder(this)
-                .setTitle("Tambah Akun")
-                .setMessage("Nama ini hanya label di Beranda — login tetap kamu "
-                        + "isi sendiri di dalam jendela akunnya.")
+                .setTitle(Bahasa.t("tambahJudul"))
+                .setMessage(Bahasa.t("tambahPesan"))
                 .setView(input)
-                .setPositiveButton("Simpan", new DialogInterface.OnClickListener() {
+                .setPositiveButton(Bahasa.t("simpan"), new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
                         String nama = input.getText().toString().trim();
                         if (nama.isEmpty()) {
                             Toast.makeText(MainActivity.this,
-                                    "Nama tidak boleh kosong", Toast.LENGTH_SHORT).show();
+                                    Bahasa.t("namaKosong"), Toast.LENGTH_SHORT).show();
                             return;
                         }
                         Roster.Entri e = roster.tambah(nama);
                         if (e == null) {
                             Toast.makeText(MainActivity.this,
-                                    "Semua slot terpakai", Toast.LENGTH_SHORT).show();
+                                    Bahasa.t("slotPenuhToast"), Toast.LENGTH_SHORT).show();
                             return;
                         }
                         roster.simpan(MainActivity.this);
                         bangunUlang();
                     }
                 })
-                .setNegativeButton("Batal", null)
+                .setNegativeButton(Bahasa.t("batal"), null)
                 .show();
     }
 
     // ---- Kelola akun (tekan lama) ----
 
     private void dialogKelola(final Roster.Entri e) {
-        CharSequence[] pilihan = {"Ganti Nama", "Hapus Akun"};
+        CharSequence[] pilihan = {Bahasa.t("gantiNama"),
+                Bahasa.t("gantiWarna"), Bahasa.t("hapusAkun")};
         new AlertDialog.Builder(this)
                 .setTitle(e.nama)
                 .setItems(pilihan, new DialogInterface.OnClickListener() {
@@ -569,10 +738,40 @@ public class MainActivity extends Activity {
                         if (which == 0) {
                             dialogGantiNama(e);
                         } else if (which == 1) {
+                            dialogGantiWarna(e);
+                        } else if (which == 2) {
                             dialogHapus(e);
                         }
                     }
                 })
+                .show();
+    }
+
+    /**
+     * Pemilih warna aksen (v1.5.0) — padanan APK dari pengeditan label
+     * divisi + warna aksen di Pengaturan desktop: 8 warna palet desktop
+     * (account-meta PALETTE), disimpan di roster dan dipakai avatar,
+     * bar Additional, strip Ruang, dan gelembung. Pilihan aktif ditandai.
+     */
+    private void dialogGantiWarna(final Roster.Entri e) {
+        final int n = Slot.jumlahWarna();
+        CharSequence[] item = new CharSequence[n];
+        final int aktif = Slot.indeksWarna(e.warna);
+        for (int i = 0; i < n; i++) {
+            item[i] = (i == aktif ? "✓ " : "")
+                    + Bahasa.t(Slot.kunciNamaWarna(Slot.warnaPalet(i)));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(Bahasa.t("gantiWarna") + " — " + e.nama)
+                .setItems(item, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        e.warna = Slot.warnaPalet(which);
+                        roster.simpan(MainActivity.this);
+                        bangunUlang();
+                    }
+                })
+                .setNegativeButton(Bahasa.t("batal"), null)
                 .show();
     }
 
@@ -582,15 +781,15 @@ public class MainActivity extends Activity {
         input.setSingleLine(true);
         input.setSelection(input.getText().length());
         new AlertDialog.Builder(this)
-                .setTitle("Ganti Nama")
+                .setTitle(Bahasa.t("gantiNama"))
                 .setView(input)
-                .setPositiveButton("Simpan", new DialogInterface.OnClickListener() {
+                .setPositiveButton(Bahasa.t("simpan"), new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
                         String nama = input.getText().toString().trim();
                         if (nama.isEmpty()) {
                             Toast.makeText(MainActivity.this,
-                                    "Nama tidak boleh kosong", Toast.LENGTH_SHORT).show();
+                                    Bahasa.t("namaKosong"), Toast.LENGTH_SHORT).show();
                             return;
                         }
                         e.nama = nama;
@@ -598,30 +797,29 @@ public class MainActivity extends Activity {
                         bangunUlang();
                     }
                 })
-                .setNegativeButton("Batal", null)
+                .setNegativeButton(Bahasa.t("batal"), null)
                 .show();
     }
 
     private void dialogHapus(final Roster.Entri e) {
         new AlertDialog.Builder(this)
-                .setTitle("Hapus Akun")
-                .setMessage("Hapus \"" + e.nama + "\"? Akun dikeluarkan dari "
-                        + "Beranda dan data sesi login di slotnya dihapus dari "
-                        + "perangkat.")
-                .setPositiveButton("Hapus", new DialogInterface.OnClickListener() {
+                .setTitle(Bahasa.t("hapusAkun"))
+                .setMessage(Bahasa.t("hapusPesan").replace("{nama}", e.nama))
+                .setPositiveButton(Bahasa.t("hapus"), new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
                         int slot = e.slot;
                         roster.hapus(slot);
                         roster.simpan(MainActivity.this);
                         StatusAkun.hapus(MainActivity.this, slot);
+                        RuangObrolan.hapusDataSlot(MainActivity.this, slot);
                         hapusDataWebViewSlot(slot);
                         bangunUlang();
                         Toast.makeText(MainActivity.this,
-                                "Akun dihapus", Toast.LENGTH_SHORT).show();
+                                Bahasa.t("akunDihapus"), Toast.LENGTH_SHORT).show();
                     }
                 })
-                .setNegativeButton("Batal", null)
+                .setNegativeButton(Bahasa.t("batal"), null)
                 .show();
     }
 

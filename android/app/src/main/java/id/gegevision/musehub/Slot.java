@@ -24,6 +24,11 @@ public final class Slot {
             0xFFF28BB4, 0xFF57C4B8, 0xFFEF7D85, 0xFFE5C65B,
     };
 
+    /** Kunci warna palet (account-meta desktop COLOR_ACCENTS), sejajar C1/C2. */
+    private static final String[] PALET_KUNCI = {
+            "blue", "purple", "green", "orange", "pink", "teal", "red", "gold",
+    };
+
     public static int warnaUntuk(int slot) {
         return PALET_C1[Math.floorMod(slot - 1, PALET_C1.length)];
     }
@@ -31,6 +36,36 @@ public final class Slot {
     /** Warna terang pasangan (c2) untuk gradasi huruf avatar piksel. */
     public static int warnaTerangUntuk(int slot) {
         return PALET_C2[Math.floorMod(slot - 1, PALET_C2.length)];
+    }
+
+    /** Jumlah warna di palet (untuk pemilih warna aksen). */
+    public static int jumlahWarna() {
+        return PALET_C1.length;
+    }
+
+    /** Warna c1 ke-i di palet (0-based). */
+    public static int warnaPalet(int i) {
+        return PALET_C1[Math.floorMod(i, PALET_C1.length)];
+    }
+
+    /** Indeks palet dari sebuah warna c1, atau -1 bila bukan warna palet. */
+    public static int indeksWarna(int c1) {
+        for (int i = 0; i < PALET_C1.length; i++) {
+            if (PALET_C1[i] == c1) return i;
+        }
+        return -1;
+    }
+
+    /** Pasangan c2 untuk warna c1 mana pun dari palet (gradasi avatar). */
+    public static int warnaTerangUntukWarna(int c1) {
+        int i = indeksWarna(c1);
+        return i >= 0 ? PALET_C2[i] : c1;
+    }
+
+    /** Kunci kamus nama warna ("warna_blue", dst.) untuk warna c1. */
+    public static String kunciNamaWarna(int c1) {
+        int i = indeksWarna(c1);
+        return "warna_" + (i >= 0 ? PALET_KUNCI[i] : "blue");
     }
 
     public static Class<? extends AccountActivity> kelasUntuk(int slot) {

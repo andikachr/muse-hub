@@ -27,6 +27,33 @@
             </intent-filter>
         </activity>
 
+        <!-- Ruang Obrolan (v1.4.0): proses utama, membaca umpan bersama
+             filesDir/ruang yang ditulis semua proses akun juga. -->
+        <activity
+            android:name=".RuangActivity"
+            android:exported="false" />
+
+        <!-- Pengaturan (v1.5.0): proses utama; preferensi tema/bahasa
+             disimpan sebagai berkas bersama supaya dibaca semua proses. -->
+        <activity
+            android:name=".PengaturanActivity"
+            android:exported="false" />
+
+        <!-- Papan Kerja + Daftar Skill (v1.6.0): proses utama; membaca
+             hub-data.json lokal + menulis hub-decisions-out.jsonl. -->
+        <activity
+            android:name=".PapanActivity"
+            android:exported="false" />
+
+        <!-- Penyedia berkas keputusan keluar untuk share sheet:
+             TIDAK diekspor; penerima hanya bisa membaca lewat izin
+             per-Uri yang diberikan intent ekspor. -->
+        <provider
+            android:name=".PenyediaBerkas"
+            android:authorities="id.gegevision.musehub.berkas"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <!-- 12 slot akun generik. Satu activity ASLI per slot, tiap slot
              proses Android sendiri. android:process TIDAK sah di
              <activity-alias> (alias mewarisi proses target) — karena itu

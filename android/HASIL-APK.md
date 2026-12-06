@@ -384,3 +384,359 @@ dibaca/disimpan aplikasi.
   bangun; resolusi dari chunk halaman adalah jalur utama dan hash
   hanya cadangan — bila keduanya gagal, kartu jujur menampilkan data
   terakhir bertanda basi, bukan angka karangan.
+
+---
+
+# HASIL v1.4.0 — Fase 2: Ruang Obrolan + Relay "Bel" (versionCode 5)
+
+Perintah Owner 6 Des 2026 ("Ruang obrolan dll"). Lingkup mengikuti
+kontrak Fase 2 di RENCANA-APK-HIDUP.md + semantik ruang DESKTOP
+(lib/room-chat.js dibaca dari source): parse mention nama penuh /
+@semua, relay dibatasi MAKS 3 ronde, balasan pada ronde 3 yang masih
+menyebut akun lain MENUTUP rantai (bukan hop ke-4), teks antar
+`[Ruang Obrolan Muse Hub] Pesan dari @<nama> untukmu:`.
+
+## Keputusan lingkup (jujur, dicatat sebelum bangun)
+
+DIBANGUN: ruang lokal satu perangkat + relay bel dengan semantik
+desktop penuh. TIDAK dibangun putaran ini: **kalibrasi 3 ketuk +
+pengantaran DOM otomatis ke chat muse.ai + notifikasi balasan
+selesai** — ketiganya hanya bisa dikalibrasi dan dibuktikan pada sesi
+login nyata di perangkat; MuMu tidak punya akun login, jadi membangunnya
+sekarang berarti mengarang bukti. Ruang juga SENGAJA lokal (bukan
+server): pola berkas bersama yang sama dengan status v1.3.0, tanpa
+server baru, tanpa token.
+
+## Yang dibangun (kode sendiri, Java polos nol dependensi)
+
+- `RuangObrolan.java` — model + mesin bersama semua proses:
+  umpan `filesDir/ruang/pesan.jsonl` (satu baris JSON per pesan;
+  jenis pesan | catatan), antrean bel per akun
+  `filesDir/ruang/bel-slot<N>.json` (dedupe per pesan, bendera
+  terlihat), `uraiMention()` = port parseMentions desktop,
+  `rencana()` = port planRelay desktop (MAKS_RONDE 3 + rantai),
+  `teksAntar()` = port teks antar desktop persis.
+- `RuangActivity.java` (proses utama) — layar ruang: kepala +
+  strip anggota .mchip (avatar piksel + nama + titik status hidup),
+  umpan gelembung .rmsg (aksen kiri warna akun, nama berwarna, pil
+  "Relay · Pengirim → Target · Ronde n", jam kanan, sudut kiri-bawah
+  5), catatan sistem miring di tengah, pemilih pengirim (menulis
+  sebagai akun terpilih), composer pil radius 22 + Kirim. Umpan
+  disegarkan polling sidik berkas ±2 dtk. Tekan-lama gelembung =
+  bel manual ke akun lain (semantik ronde sama). Sesudah bel
+  terkirim ada tawaran membuka jendela target.
+- `AccountActivity.java` — pita bel di atas WebView: bel tertua
+  tampil sebagai strip konteks (judul "Pesan dari ruang — dari X ·
+  Ronde n" + teks antar persis desktop + tombol Balas di Ruang /
+  Tutup). Pertama tampil → satu catatan "‹akun› membuka bel dari
+  ‹pengirim›" ditulis PROSES AKUN itu ke umpan. Balas membuka ruang
+  dengan konteks rantai (pengirim terkunci ke akun ini); cek berkala
+  5 dtk selama jendela tampak.
+- `MainActivity.java` — tombol "Ruang Obrolan" di Beranda (+ lencana
+  "· N bel menunggu"), footer v1.4.0; hapus akun ikut membersihkan
+  data ruang slot itu. Manifest: `.RuangActivity` proses utama.
+
+## Verifikasi (MuMu, 6 Des 2026 — bukti `v140-*` di folder ini)
+
+- Build pipa manual lolos sekali jalan; APK 276.303 byte, md5
+  `264f3ac5996fc4be4fe0fbf0ecd746a7`; badging versionCode='5'
+  versionName='1.4.0'; apksigner OK; terpasang `-r` di MuMu
+  (dumpsys cocok). Salinan `~/workspace/your_files/Muse-Hub-Android-v1.4.0.apk`.
+- Alur dibuktikan ujung-ke-ujung dengan dua akun uji (Alfa, Beta):
+  1. `v140-01-beranda.png` — Beranda bersih v1.4.0 + tombol ruang.
+  2. `v140-02-ruang-kosong.png` — ruang kosong: strip anggota,
+     keadaan kosong, pemilih pengirim, composer.
+  3. Pesan Alfa "@Beta halo…" → dialog "Bel terkirim"; ketuk Buka
+     Beta → `v140-03-pita-bel-beta.png`: pita bel tampil di jendela
+     Beta dengan teks antar persis desktop, "Ronde 1".
+  4. Balas di Ruang → `v140-04-konteks-balas.png`: konteks balasan
+     terpasang, catatan "Beta membuka bel dari Alfa" ditulis proses
+     Beta ke umpan bersama (lintas-proses terbukti), status Beta di
+     strip berubah "Perlu login" dari berkas prosesnya sendiri.
+  5. Rantai penuh di `v140-05-rantai-tutup.png`: Ronde 1→2→3 jalan
+     dua arah (pil relay + catatan bel/membuka bel lengkap); upaya
+     ronde ke-4 DITOLAK — "Rantai relay ditutup — batas 3 ronde
+     tercapai." muncul sebagai catatan umpan DAN catatan di dalam
+     gelembungnya, tanpa bel baru.
+  6. `v140-06-bersih.png` — sesudah uji: data aplikasi dibersihkan
+     (pm clear), MuMu kembali kosong.
+- Fungsi lama tidak regresi: tambah akun dinamis, kartu status/kuota
+  v1.3.0, jendela akun per proses — semua tampil normal selama uji.
+
+## Batas bukti (jujur)
+
+- Yang terbukti: seluruh plumbing ruang + relay di perangkat (umpan
+  bersama lintas-proses, bel, pita konteks, rantai 3 ronde + tutup).
+- Yang BELUM terbukti: balasan ASLI dari akun Muse yang login —
+  MuMu tanpa login; pita bel berhenti di konteks, pengantaran ke
+  chat muse.ai-nya menunggu kalibrasi pada sesi nyata (putaran
+  berikut, lihat PETA-PARITAS.md). Ruang bersifat lokal satu
+  perangkat — bukan sinkron antar-perangkat seperti hub referensi.
+
+# HASIL v1.5.0 — Putaran Paritas A: Pengaturan + Mode Gelap + Bahasa + Catatan & Cek Pembaruan (versionCode 6)
+
+Putaran paritas A dari PETA-PARITAS.md (arahan Owner: lantai fitur
+APK = paritas desktop). Item: #12 (sebagian), #14, #15, #16, #17.
+
+## Artefak
+
+- APK `~/workspace/your_files/Muse-Hub-Android-v1.5.0.apk` —
+  292.687 byte, md5 `89fd7b7b48e91400fcb8f66ef6aae8ef`;
+  badging versionCode='6' versionName='1.5.0', minSdk 28/targetSdk
+  34; apksigner verify OK; package + keystore debug sama seperti
+  putaran sebelumnya.
+
+## Keputusan lingkup (dicatat sebelum/selama bangun)
+
+- Preferensi disimpan sebagai berkas JSON bersama di filesDir
+  (`preferensi.json`, pola yang sama dengan StatusAkun) — BUKAN
+  SharedPreferences, karena aplikasi ini multi-proses dan pola
+  berkas bersama sudah terbukti di v1.3/v1.4. Bawaan: Terang + ID
+  (sama seperti desktop); berkas rusak → kembali ke bawaan, tidak
+  pernah crash.
+- Tema gelap memakai token desktop PERSIS dari DESAIN-DESKTOP.md
+  (bg #17181D, panel #1F2126, panel2 #26282F, side #1B1C21, line
+  #2F3138, txt #ECEEF2, sub #A3A8B0, mut #71767F, aksen tetap
+  #2F7BFF; GREEN_BG gelap = komposit padat #1F382E di atas panel).
+  Implementasi: field token `Tema` menjadi statik yang diisi
+  `Tema.muat(ctx)` dari tabel TERANG/GELAP — semua layar yang sudah
+  ada langsung ikut tanpa ditulis ulang.
+- Panel Pengaturan mengikuti urutan desktop sejauh masuk akal di
+  HP: Pembaruan → Tampilan → Bahasa → Catatan Pembaruan → Data &
+  Sesi → Tentang → Sosial Media → Kode Sumber. Yang SENGAJA
+  dilewati putaran ini: Sumber Data Papan + Label Divisi & Warna
+  Aksen versi panel (bergantung papan #8; warna aksen akun ditangani
+  lewat menu kartu, lihat #12) dan Pintasan Keyboard (tidak relevan
+  di HP).
+- Cek Pembaruan = PENUNJUK STATUS SAJA. Rilis GitHub repo
+  andikachr/muse-hub adalah paket DESKTOP; panel menampilkan status
+  jujur (terbaru / ada versi baru + tautan rilis / gagal cek) dan
+  catatan bahwa Android dibagikan terpisah sebagai APK. Tidak ada
+  unduhan apa pun dari panel ini.
+- Catatan Pembaruan dibundel di APK (sumber: HASIL-APK.md ini),
+  aturan desktop R23: hanya keberhasilan. v0.1 (draf awal yang
+  ditolak Owner) sengaja TIDAK dicatat.
+
+## Yang dibangun (kode sendiri, Java polos nol dependensi)
+
+- `Preferensi.java` — baca/tulis `preferensi.json` {gelap, bahasa}.
+- `Versi.java` — sumber nama/kode versi di sisi Java (1.5.0 / 6;
+  pasangan build-apk.sh).
+- `Bahasa.java` — pemegang bahasa aktif + kamus `t(kunci)` untuk
+  Beranda/Ruang/Jendela Akun/Status/Pengaturan; istilah mengikuti
+  lib/i18n-dict.js desktop bila ada. Teks protokol relay
+  (RuangObrolan.teksAntar) dan label server kuota TIDAK
+  diterjemahkan — sama seperti desktop.
+- `CatatanRilis.java` — riwayat 1.0.0 → 1.5.0 (ID + EN).
+- `PengaturanActivity.java` — layar Pengaturan 8 panel; cek
+  pembaruan via HttpURLConnection ke API publik GitHub (timeout 8
+  dtk, User-Agent "MuseHub-Android", normalisasi + banding versi
+  porting dari lib/updater.js desktop).
+- Diubah: `Tema.java` (token mutabel dua mode + `aturBar`),
+  `Slot.java` (nama kunci palet + pemetaan warna↔indeks),
+  `StatusAkun.java` (teks vonis lewat Bahasa), `MainActivity.java`
+  (tombol "Pengaturan" di bilah merek; avatar + bilah Additional
+  memakai warna roster; menu tekan-lama kartu + item "Ganti Warna
+  Aksen" dengan dialog 8 warna), `RuangActivity.java` (tema +
+  warna roster + lokalisasi), `AccountActivity.java` (tema +
+  warna roster di bilah + lokalisasi), `AndroidManifest.xml`
+  (.PengaturanActivity), `build-apk.sh` (6 / 1.5.0).
+
+## Bug yang ditemukan saat verifikasi (dan diperbaiki putaran ini)
+
+- Struktur pertama PengaturanActivity (kolom akar + ScrollView
+  berbobot + bilah berbungkus) RUNTUH di MuMu: hanya tombol Kembali
+  yang tampil (bukti `v150-02-pengaturan-rusak-awal.png`, tanpa
+  crash di logcat). Ditulis ulang mengikuti pola Beranda yang
+  terbukti (ScrollView akar + satu kolom) → tampil penuh. Konsekuensi
+  pola ini: bilah atas Pengaturan ikut tergulir bersama isi, sama
+  seperti bilah merek Beranda.
+- Pelajaran proses: dua kali edit gagal karena berkas di disk
+  berbeda dari ingatan (API Preferensi + isi dialog MainActivity).
+  Sesudah itu semua edit didahului baca ulang teks persis berkas.
+
+## Verifikasi (MuMu, 6 Des 2026 — bukti `v150-*` di folder ini)
+
+- Build pipa manual lolos; terpasang `-r` di MuMu (dumpsys cocok
+  6/1.5.0); semua tangkapan diperiksa dengan mata sendiri.
+- `v150-01` Beranda terang bawaan + tombol Pengaturan; footer
+  v1.5.0. `v150-03` Pengaturan lengkap (Pembaruan/Tampilan/Bahasa).
+- `v150-04` Cek Pembaruan BEKERJA dari MuMu: "Ada versi baru:
+  v1.7.0." + tombol "Buka halaman rilis" — versi desktop tampil apa
+  adanya, tanpa tawaran APK.
+- `v150-08` Panel Catatan Pembaruan: entri 1.5.0–1.0.0, pil hijau
+  "Versi kamu" di versi terpasang.
+- `v150-10/11/12` Mode Gelap: Pengaturan, Beranda, Ruang Obrolan —
+  token gelap desktop; segmen "Gelap" aktif; bilah status ikut.
+- `v150-14/15` Bahasa English: Pengaturan + Beranda sepenuhnya EN
+  mengikuti kamus desktop ("Settings", "Check for updates", "Home",
+  "Chat Room", "No accounts yet", dst).
+- Regresi + aksen (akun uji Alfa/Beta, mode gelap + EN):
+  `v150-17` dua kartu: status "Not opened yet", "Token quota: not
+  loaded yet" — tidak regresi. `v150-18/19` menu tekan-lama memuat
+  "Change Accent Colour"; dialog 8 warna dengan ✓ di Blue (aktif).
+  `v150-20` avatar Alfa berubah MERAH sesudah memilih Red, Beta
+  tetap ungu — warna tersimpan di roster. `v150-21` relay ruang:
+  gelembung Alfa beraksen merah, catatan "Bell sent to Beta ·
+  Round 1", dialog bel EN. `v150-22` jendela Beta: bar gelap,
+  avatar ungu roster, pita bel EN + teks protokol persis desktop,
+  WebView login muse.ai di proses Beta sendiri.
+- `v150-23` sesudah uji: pm clear — MuMu kembali bersih (terang,
+  ID, roster kosong), sama seperti awal putaran.
+
+## Batas bukti (jujur)
+
+- Cek Pembaruan hanya penunjuk status (lihat keputusan lingkup);
+  angka kuota asli + titik hijau "Sudah login" tetap BELUM terbukti
+  — MuMu tanpa akun login; uji lapangan Owner (pasang APK, login,
+  tunggu ±1 menit) masih terutang sejak v1.3.0.
+- Tema berlaku ke chrome aplikasi; permukaan WebView jendela akun
+  adalah halaman muse.ai itu sendiri (di luar tema aplikasi, sama
+  seperti desktop).
+- Pengantaran relay otomatis ke chat akun (#6/#7) tetap putaran
+  berikutnya per PETA-PARITAS.md. (Papan kerja #8–#11 + #13
+  SELESAI di v1.6.0 — lihat seksi berikutnya.)
+
+# HASIL v1.6.0 — Putaran Paritas B: Papan Kerja + Daftar Skill + Sumber Data Papan (versionCode 7)
+
+Putaran paritas B dari PETA-PARITAS.md (arahan Owner: lantai fitur
+APK = paritas desktop). Item: #8, #9, #10, #11, #13.
+
+## Artefak
+
+- APK `~/workspace/your_files/Muse-Hub-Android-v1.6.0.apk` —
+  313.167 byte, md5 `751325fd32f12e7f37a86e08550db3ac`;
+  badging versionCode='7' versionName='1.6.0', minSdk 28/targetSdk
+  34; apksigner verify OK; package + keystore debug sama seperti
+  putaran sebelumnya.
+
+## Keputusan lingkup (dari Muci, dijalankan apa adanya)
+
+- VM kantor tidak bisa dijangkau perangkat dan snapshot hub-data
+  TIDAK BOLEH naik ke tempat publik (isinya judul konten belum
+  tayang + antrean Pinkle). Maka TIDAK ADA jalur sinkron otomatis
+  yang dikarang: aplikasi membaca `hub-data.json` (payload v2,
+  format PERSIS desktop per docs/FORMAT-PAPAN.md) dari penyimpanan
+  lokal aplikasi; berkasnya masuk lewat tombol **Impor berkas…**
+  (pemilih berkas Android/SAF) di panel Pengaturan → Sumber Data
+  Papan, disalin ke filesDir, dan diganti dengan impor ulang.
+- Keputusan papan dicatat ke berkas keluar lokal
+  `hub-decisions-out.jsonl` di filesDir — format baris PERSIS
+  desktop (`hub-data.js` buildDecisionRow): decision_id
+  "hd-"+base36(ms)+"-"+seq, board_id, item_id, decision, at ISO
+  UTC, plus video_id khusus item stok-konten. Panel yang sama punya
+  tombol **Ekspor keputusan** (share sheet Android, berkas diserve
+  provider berkas internal tidak-terekspor) supaya berkasnya bisa
+  diteruskan ke PC/VM kantor dan diterapkan sinkron berikutnya.
+- Penegakan kunci dua lapis seperti desktop: tombol item terkunci
+  nonaktif di UI DAN `DataPapan.catat()` menolak di lapisan data.
+  Aksi keputusan divalidasi terhadap konfigurasi `decisions` papan
+  di payload — tidak ada aksi rekaan.
+
+## Yang dibangun (kode sendiri, Java polos nol dependensi)
+
+- `DataPapan.java` — model + pengurai payload v2 (papan, chip
+  ringkasan, item menunggu, kelompok, tag/chip, panel skill) +
+  fallback payload v1 warisan (port `boardsFromLegacy` desktop:
+  papan Stok Konten disusun dari summary lama, on_hold → terkunci)
+  + label rencana/gaya planLabel desktop (hari ini/besok/tanggal,
+  zona JST) + catatan keputusan (baca/tulis berkas keluar, himpunan
+  tercatat, hitung menunggu-belum-diputus) + impor SAF tervalidasi
+  (batas 16 MB, berkas lama utuh bila impor gagal).
+- `PapanActivity.java` — renderer papan GENERIK mengikuti
+  FORMAT-PAPAN (kepala papan, chip ringkasan kisi 2 kolom, seksi
+  menunggu + kartu keputusan, kelompok layout chips/rows, catatan
+  kaki papan) + panel Daftar Skill (kartu kelompok: ikon, hitungan,
+  deskripsi, 8 nama pertama + "+N lagi") + keadaan tanpa data
+  (penjelasan + tombol ke Sumber Data Papan). Penyegaran otomatis
+  saat tanda data berubah (mtime/ukuran berkas + jumlah keputusan +
+  mode tema) — keputusan yang baru diambil langsung mengubah kartu
+  menjadi "Tercatat — menunggu sinkron".
+- `IkonPapan.java` — ikon garis papan/kelompok skill digambar
+  Canvas dari set path SVG desktop (film/image/chart/book/grid/
+  layers), stroke 2, ujung bundar.
+- `AlirLayout.java` — ViewGroup alir (flex-wrap) untuk tag, pil,
+  dan chip video.
+- `PenyediaBerkas.java` — ContentProvider kerangka murni (tanpa
+  androidx FileProvider) yang hanya menyajikan berkas keputusan
+  keluar, baca-saja, untuk share sheet; tidak diekspor.
+- `MainActivity.java` — seksi PAPAN KERJA di Beranda (tanpa ikon
+  "+"): satu kartu per papan dari data (ikon + nama dari payload +
+  lencana merah jumlah menunggu yang belum diputus, padanan
+  `.bcnt` desktop) + kartu Daftar Skill; tanpa data, kartu bawaan
+  Stok Konten seperti fallback renderBoardNav desktop. Tanda
+  penyegaran berkala Beranda kini juga memuat mtime data papan +
+  jumlah keputusan.
+- `PengaturanActivity.java` — panel Sumber Data Papan disisipkan
+  mengikuti urutan desktop (sesudah Bahasa, sebelum Catatan
+  Pembaruan): teks jujur jalur manual + larangan membagikan berkas,
+  baris status berkas aktif (cap "diperbarui …" + jumlah papan +
+  item menunggu), tombol Impor (ACTION_OPEN_DOCUMENT) dan Ekspor
+  (ACTION_SEND), baris jumlah keputusan tercatat; dukungan gulir
+  langsung ke panel ini dari tombol di layar papan kosong.
+- `Bahasa.java` — string papan/skill/sumber-data ID/EN mengikuti
+  kamus desktop (label data sendiri tetap dari payload _id/_en).
+- `CatatanRilis.java` + `Versi.java` + `build-apk.sh` — entri
+  1.6.0 (aturan R23) dan versi 1.6.0 / kode 7.
+
+## Verifikasi (MuMu, 6 Des 2026 — bukti `v160-*` di folder ini)
+
+Berkas uji = hub-data.json ASLI dari hub-sync (60.958 byte,
+exported_at 2026-12-06T13:09:01+09:00) didorong ke filesDir via
+adb root (impor SAF tidak bisa diotomasi dari luar; jalurnya
+sendiri tertulis di panel dan memakai pemilih berkas standar).
+
+- `v160-01` Beranda: seksi PAPAN KERJA — kartu Stok Konten,
+  Microstock berlencana merah **7**, Daftar Skill.
+- `v160-02` Papan Microstock: chip **189 lulus QC · 51 antrean
+  trace · 48 belum digenerate · 79 antrean upload** — persis
+  payload; sub papan memuat "diperbarui hari ini 13.09 JST".
+- `v160-03` keputusan ACC pada item kw-9 (English Bulldog):
+  kartu berubah "Tercatat — menunggu sinkron" dan berkas keluar
+  terbukti berisi barisnya:
+  `{"decision_id":"hd-mxbc3iqz-0","board_id":"microstock","item_id":"kw-9","decision":"acc","at":"2026-12-06T04:21:14.795Z"}`.
+- `v160-05` item terkunci aset-O03: strip merah, tag "TERKUNCI —
+  REGEN DITAHAN", catatan kunci merah, dan dump UI membuktikan
+  ketiga tombolnya `enabled=false` (tiga kartu lain enabled=true).
+- `v160-04` kelompok per keyword (layout rows): pil nada qc/
+  jadwal/gen/up tampil per data.
+- `v160-06` Papan Stok Konten: chip 20 siap tayang · 1 sudah
+  terjadwal · 0 menunggu ACC · 4 ditahan (pipeline 24 video di
+  kelompok per channel; published 105 ada di summary warisan
+  payload, bukan chip papan — sama seperti desktop), seksi
+  MENUNGGU ACC kosong dengan teks penjelas, chip video per channel
+  berisi judul + slot ("4/12 18.00") + pil Siap/Terjadwal/Ditahan.
+- `v160-07` Daftar Skill: "248+ skill terpasang, kebagi 5
+  kelompok" + kartu Video & Motion 30 · Microstock 11 ·
+  Penerbitan 13 (+ Trading 3 · Umum 191 di bawahnya), nama
+  monospace 8 pertama + "+N lagi" — persis payload.
+- `v160-09` panel Sumber Data Papan: status "Berkas aktif …
+  diperbarui hari ini 13.09 JST · 2 papan · 7 item menunggu
+  keputusan", tombol Impor/Ekspor aktif, "1 keputusan tercatat di
+  berkas keluar (hub-decisions-out.jsonl)".
+- `v160-10` mode Gelap + English: papan Microstock utuh berbahasa
+  payload _en ("passed QC", "Approve/Revise/Postpone", "Recorded —
+  waiting for sync") dengan token gelap desktop.
+- `v160-11` regresi Ruang Obrolan (gelap + EN) normal.
+- `v160-12/13` sesudah pm clear: MuMu bersih (terang, ID, roster
+  kosong); Beranda menampilkan kartu bawaan Stok Konten + Daftar
+  Skill tanpa lencana; layar papan tanpa data menampilkan
+  penjelasan + tombol "Buka Sumber Data Papan". filesDir aplikasi
+  terverifikasi kosong dari data uji.
+
+## Batas bukti (jujur)
+
+- Impor SAF dan share sheet Ekspor TIDAK di-klik-tuntas di MuMu
+  (pemilih berkas/lembar bagikan emulator tidak diotomasi);
+  mekanik salin-impor + provider ekspor tertulis mengikuti pola
+  Android standar dan impor terbukti setara lewat berkas yang sama
+  didorong ke filesDir. Uji ketuk manual di HP Owner menutup sisa
+  ini.
+- Keputusan di HP bersifat catat-saja sampai berkas keluar
+  diteruskan ke PC/VM dan diterapkan sinkron desktop — sama
+  persis batas desktop untuk papan Microstock (record-only);
+  untuk Stok Konten, desktop menerapkannya dari berkas keputusan
+  yang sama formatnya.
+- Angka kuota asli + titik hijau "Sudah login" tetap belum
+  terbukti (utang uji lapangan Owner sejak v1.3.0, tidak berubah
+  putaran ini).
