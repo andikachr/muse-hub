@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Task 4: izin notifikasi progres Broadcast (targetSdk 34) — diminta
+         sekali saat Broadcast pertama dibuka (Notifikasi.mintaIzin). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".HubApplication"
@@ -43,6 +46,25 @@
              hub-data.json lokal + menulis hub-decisions-out.jsonl. -->
         <activity
             android:name=".PapanActivity"
+            android:exported="false" />
+
+        <!-- Broadcast (Task 4 ATM Musenatix): proses utama; menggerakkan
+             slot mode-tersembunyi lewat berkas job broadcast/job-<id>.json. -->
+        <activity
+            android:name=".BroadcastActivity"
+            android:exported="false" />
+
+        <!-- Log Unduhan (Task 14 ATM Musenatix): proses utama;
+             membaca berkas unduhan/log.jsonl yang ditulis proses akun. -->
+        <activity
+            android:name=".LogUnduhanActivity"
+            android:exported="false" />
+
+        <!-- Diagnostik probe kuota (Task 10 ATM Musenatix): proses
+             utama; membaca berkas diagnostik/slot<N>.json yang ditulis
+             proses akun. -->
+        <activity
+            android:name=".DiagnosticsActivity"
             android:exported="false" />
 
         <!-- Penyedia berkas keputusan keluar untuk share sheet:

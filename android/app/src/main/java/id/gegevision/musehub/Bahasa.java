@@ -128,6 +128,17 @@ public final class Bahasa {
                     "belum bisa disegarkan — data terakhir {when}",
                     "could not be refreshed — last data {when}");
 
+            // ---- diagnostik probe kuota (Task 10) ----
+            case "diagJudul": return g("Diagnostik kuota", "Quota diagnostics");
+            case "diagLihat": return g("Lihat diagnostik", "View diagnostics");
+            case "diagBelum": return g(
+                    "Belum ada tangkapan probe untuk slot ini.",
+                    "No probe capture for this slot yet.");
+            case "diagSumber": return g("Sumber: {s}", "Source: {s}");
+            case "diagWaktu": return g("Waktu: {w}", "Captured: {w}");
+            case "diagSalin": return g("Salin", "Copy");
+            case "diagDisalin": return g("Disalin", "Copied");
+
             // ---- status akun ----
             case "stSudahLogin": return g("Sudah login", "Logged in");
             case "stPerluLogin": return g("Perlu login", "Needs login");
@@ -350,6 +361,86 @@ public final class Bahasa {
             case "sumberGithub": return g("GitHub", "GitHub");
             case "rilisUnduhan": return g(
                     "Rilis & unduhan", "Releases & downloads");
+
+            // ---- Broadcast (Task 4 ATM Musenatix) ----
+            case "broadcast": return g("Broadcast", "Broadcast");
+            case "broadcastSub": return g(
+                    "Kirim satu pesan sebagai chat baru ke beberapa akun sekaligus, "
+                            + "satu demi satu. Akun yang belum login dilaporkan gagal "
+                            + "dengan alasan login — tidak pernah dilaporkan terkirim.",
+                    "Send one message as a new chat to several accounts at once, "
+                            + "one after another. An account that is not signed in is "
+                            + "reported as failed with reason login — never as sent.");
+            case "broadcastHint": return g(
+                    "Tulis pesan Broadcast…", "Write the Broadcast message…");
+            case "broadcastPilihAkun": return g("Pilih Akun", "Choose Accounts");
+            case "broadcastPilihSemua": return g("Pilih semua", "Select all");
+            case "broadcastKirim": return g("Kirim", "Send");
+            case "broadcastProgres": return g(
+                    "Progres: {a}/{b} selesai", "Progress: {a}/{b} done");
+            case "broadcastRingkasan": return g(
+                    "Selesai — total {total} · terkirim {ok} · gagal {gagal}",
+                    "Done — total {total} · sent {ok} · failed {gagal}");
+            case "broadcastTerkirim": return g("Terkirim", "Sent");
+            case "broadcastGagal": return g("Gagal", "Failed");
+            case "broadcastMenunggu": return g("Menunggu", "Waiting");
+            case "broadcastMengirim": return g("Mengirim…", "Sending…");
+            case "broadcastDibatalkan": return g("Dibatalkan", "Cancelled");
+            case "broadcastLanjutkan": return g(
+                    "Lanjutkan job yang belum selesai",
+                    "Resume the unfinished job");
+            case "broadcastTidakAdaAkun": return g(
+                    "Belum ada akun — tambah akun dulu di Beranda.",
+                    "No accounts yet — add an account on Home first.");
+            case "broadcastTanpaIzin": return g(
+                    "Izin notifikasi ditolak — Broadcast tetap jalan, tapi tanpa "
+                            + "notifikasi progres. Nyalakan izin notifikasi aplikasi ini "
+                            + "di Pengaturan perangkat bila menginginkannya.",
+                    "Notification permission was denied — Broadcast still runs, "
+                            + "but without a progress notification. Turn the app\u2019s "
+                            + "notification permission on in device Settings if you want it.");
+
+            // ---- Bangunkan Semua (Task 6 ATM Musenatix) ----
+            // Isi notifikasi verbatim brief: "Pesan baru di salah satu
+            // akun Muse" (netral, tanpa isi pesan). Kunci lain cermin
+            // desktop Task 5 (wakeAllBtn / wakeAllDone / wakeAllNone /
+            // wakeAllCooldownMsg); isi desktop ("Ada pesan baru di Muse
+            // Talk…") TIDAK dipakai — brief Android menetapkan isinya.
+            case "bangunkanSemua": return g("Bangunkan Semua", "Wake All");
+            case "bangunkanIsi": return g(
+                    "Pesan baru di salah satu akun Muse",
+                    "Something new is waiting on one of your Muse accounts");
+            case "bangunkanSelesai": return g(
+                    "Membangunkan {n} akun.", "Waking {n} accounts.");
+            case "bangunkanTidakAda": return g(
+                    "Tidak ada akun login yang bisa dibangunkan.",
+                    "No logged-in account to wake.");
+            case "bangunkanCooldown": return g(
+                    "Tunggu {sisa} lagi sebelum membangunkan semua akun.",
+                    "Wait {sisa} before waking all accounts again.");
+            case "bangunkanIzinDitolak": return g(
+                    "Izin notifikasi ditolak — tidak ada notifikasi "
+                            + "bangunkan yang dikirim. Nyalakan izin "
+                            + "notifikasi aplikasi ini di Pengaturan "
+                            + "perangkat bila menginginkannya.",
+                    "Notification permission was denied — no wake "
+                            + "notification was sent. Turn the app\u2019s "
+                            + "notification permission on in device Settings "
+                            + "if you want it.");
+
+            // ---- Sesi & Memori (Task 8 ATM Musenatix) ----
+            // Teks ID verbatim brief: judul, teks jujur, label warm,
+            // dan teks 0 warm. Durasi warm dihitung nyata dari warmedAt
+            // (Hangat.formatDurasi), bukan angka karangan.
+            case "sesiJudul": return g("Sesi & Memori", "Sessions & Memory");
+            case "sesiJujur": return g(
+                    "Menutup tab RAM melepaskan memori WebView tanpa "
+                            + "menghapus cookie login akun.",
+                    "Closing a RAM tab frees WebView memory without "
+                            + "deleting the account\u2019s login cookies.");
+            case "sesiWarm": return g(
+                    "Warm di RAM \u2022 {durasi}", "Warm in RAM \u2022 {durasi}");
+            case "sesiNol": return g("0 WebView terbuka", "0 WebViews open");
 
             // ---- nama warna palet (desktop color_*) ----
             case "warna_blue": return g("Biru", "Blue");

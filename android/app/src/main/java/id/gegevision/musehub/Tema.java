@@ -65,19 +65,93 @@ public final class Tema {
     }
 
     /**
+     * Logika murni resolusi tema (Task 18) — tidak menyentuh Android
+     * apa pun, jadi bisa diuji JVM (`PolishTest`). "sistem" mengikuti
+     * keadaan gelap sistem (`sistemGelap`); nilai asing = terang.
+     */
+    public static boolean gelapUntukTema(String tema, boolean sistemGelap) {
+        if (Preferensi.TEMA_GELAP.equals(
+                Preferensi.normalisasiTema(tema))) {
+            return true;
+        }
+        if (Preferensi.TEMA_SISTEM.equals(
+                Preferensi.normalisasiTema(tema))) {
+            return sistemGelap;
+        }
+        return false;
+    }
+
+    /**
+     * Keadaan gelap teresolusi untuk konteks ini (Task 18): tema
+     * "sistem" membaca `Configuration.uiMode` perangkat saat ini.
+     */
+    public static boolean gelapAktif(Context ctx) {
+        boolean sistemGelap = false;
+        try {
+            int mode = ctx.getResources().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+            sistemGelap = mode
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        } catch (Throwable ignored) {
+        }
+        return gelapUntukTema(Preferensi.tema, sistemGelap);
+    }
+
+    /**
      * Muat preferensi (tema + bahasa) dari berkas bersama dan terapkan.
      * Dipanggil di awal onCreate tiap Activity, di SEMUA proses.
+     * Tema "sistem" teresolusi di sini lewat `gelapAktif` — dan
+     * `Preferensi.gelap` ditulis dengan nilai teresolusi supaya
+     * `tandaMode()`/`aturBar()` membaca keadaan yang benar.
+     * Perubahan tema sistem saat activity hidup ditangani Android
+     * sendiri: Main/Pengaturan tidak mendeklarasi `configChanges`,
+     * jadi sistem me-recreate activity-nya (onCreate -> muat ->
+     * resolusi baru). Activity slot mendeklarasi `uiMode` di
+     * manifest, jadi temanya berlaku saat jendela dibuka ulang —
+     * sama seperti ganti Terang/Gelap manual selama ini.
      */
     public static void muat(Context ctx) {
         Preferensi.muat(ctx);
+        Preferensi.gelap = gelapAktif(ctx);
         terapkan(Preferensi.gelap);
         Bahasa.atur(Preferensi.bahasa);
     }
 
+    /** Resource drawable wallpaper gradasi 1-5 (Task 18); 0 = bawaan
+     *  (tidak ada drawable — latar token --bg). */
+    public static int wallpaperRes(int n) {
+        switch (n) {
+            case 1: return R.drawable.wp_gradasi_1;
+            case 2: return R.drawable.wp_gradasi_2;
+            case 3: return R.drawable.wp_gradasi_3;
+            case 4: return R.drawable.wp_gradasi_4;
+            case 5: return R.drawable.wp_gradasi_5;
+            default: return 0;
+        }
+    }
+
+    /**
+     * Logika murni gerbang wallpaper (Task 18 r1, perbaikan I1):
+     * wallpaper gradasi hanya aktif saat tema TERESOLUSI terang.
+     * Kelima gradasi pastel terang; di tema gelap token teks terang
+     * (TXT #ECEEF2, SUB #A3A8B0, MUT #71767F) di atasnya gagal WCAG
+     * (1,0–3,94:1), jadi wallpaper dimatikan dan Beranda kembali ke
+     * --bg gelap — teks di luar kartu tetap terbaca. Pilihan
+     * wallpaper di Preferensi TIDAK diubah: kembali terang, gradasi
+     * tampil lagi. `gelap` = hasil resolusi (Preferensi.gelap sesudah
+     * Tema.muat), bukan nama tema mentah.
+     */
+    public static boolean wallpaperAktif(int n, boolean gelap) {
+        return !gelap && wallpaperRes(n) != 0;
+    }
+
     /** Tanda tangan mode tampilan — untuk mendeteksi perubahan tema/bahasa
-     *  saat sebuah Activity yang sudah hidup kembali tampak. */
+     *  saat sebuah Activity yang sudah hidup kembali tampak. Memuat
+     *  nama tema (bukan hanya hasil resolusinya) supaya ganti
+     *  Terang->Sistem ikut terdeteksi walau hasil resolusinya sama. */
     public static String tandaMode() {
-        return (Preferensi.gelap ? "g" : "t") + "/" + Preferensi.bahasa;
+        return Preferensi.tema + "/" + (Preferensi.gelap ? "g" : "t")
+                + "/" + Preferensi.bahasa;
     }
 
     /**

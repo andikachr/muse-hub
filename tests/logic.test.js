@@ -10,6 +10,7 @@ const { buildSnapshotScript } = require('../lib/reply-inject');
 const stats = require('../lib/reply-stats');
 const updater = require('../lib/updater');
 const badge = require('../lib/badge');
+const { tambahUnduhan, buatEntriUnduhan, parseLogUnduhan, MAKS_LOG_UNDUHAN } = require('../lib/download-log');
 
 // ---------- reply-detector ----------
 
@@ -205,6 +206,84 @@ test('stats: totals exclude muted accounts from unread total only', () => {
   assert.equal(t.unreadTotal, 1); // unmuted only (badge number)
   assert.equal(t.unreadAll, 3);
   assert.equal(t.repliesToday, 3);
+});
+
+// ---------- activity-history (Task 15: grafik aktivitas 7 hari) ----------
+// Grafik menghitung BALASAN per hari (recordReply), bukan sesi dibuka
+// (markOpened) — itu tugas lain bila Owner memintanya.
+
+test('activity-history: 7 batang berakhir hari ini, hari kosong 0', () => {
+  const { tujuhBatang } = require('../lib/activity-history');
+  const h = { '2026-12-01': 3, '2026-12-07': 1 };
+  const bars = tujuhBatang(h, '2026-12-07');
+  assert.equal(bars.length, 7);
+  // Koreksi dari brief: 7 batang berakhir 7 Des = 1–7 Des, jadi batang
+  // pertama (1 Des) bernilai 3 — bukan 0. Hari kosong yang benar-benar
+  // 0 adalah batang kedua (2 Des, tidak ada di history).
+  assert.equal(bars[0].value, 3);
+  assert.equal(bars[1].value, 0);
+  assert.equal(bars[6].value, 1);
+});
+
+test('activity-history: label hari dilewatkan dari pemanggil supaya lib tetap murni', () => {
+  const { tujuhBatang } = require('../lib/activity-history');
+  const seen = [];
+  const bars = tujuhBatang({ '2026-12-07': 2 }, '2026-12-07', (d) => { seen.push(d); return 'Lbl-' + d.slice(8); });
+  assert.equal(bars.length, 7);
+  assert.equal(bars[6].label, 'Lbl-07');
+  assert.equal(bars[6].value, 2);
+  assert.deepEqual(seen, ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07']);
+});
+
+test('activity-history: tambahHari menambah satu hari tanpa mengubah objek asal', () => {
+  const { tambahHari } = require('../lib/activity-history');
+  const h = { '2026-12-03': 2 };
+  const next = tambahHari(h, '2026-12-03');
+  assert.equal(next['2026-12-03'], 3);
+  assert.equal(h['2026-12-03'], 2); // asal tidak berubah
+  assert.equal(tambahHari(h, '2026-12-04')['2026-12-04'], 1);
+});
+
+test('stats: recordReply menambah harian pada tanggal dari nowMs', () => {
+  const s = stats.emptyStats('2026-12-03');
+  assert.deepEqual(s.harian, {});
+  // nowMs lokal 3 Des 2026 10:00 (bulan 11 = Desember) — tanggal diambil
+  // dari nowMs, bukan dari jam sistem di dalam lib.
+  const pagi = new Date(2026, 11, 3, 10, 0, 0).getTime();
+  stats.recordReply(s, 'a1', false, pagi);
+  stats.recordReply(s, 'a1', true, pagi);
+  assert.equal(s.harian['2026-12-03'], 2);
+});
+
+test('stats: recordReply tanpa nowMs tidak menyentuh harian', () => {
+  const s = stats.emptyStats('2026-12-03');
+  stats.recordReply(s, 'a1', false);
+  assert.deepEqual(s.harian, {});
+});
+
+test('stats: harian bertahan melewati rollover, hari baru menumpuk terpisah', () => {
+  const s = stats.emptyStats('2026-12-03');
+  stats.recordReply(s, 'a1', false, new Date(2026, 11, 3, 10, 0, 0).getTime());
+  assert.equal(stats.rolloverIfNeeded(s, '2026-12-04'), true);
+  assert.equal(s.accounts.a1.repliesToday, 0); // harian ini direset
+  assert.equal(s.harian['2026-12-03'], 1); // tapi riwayat harinya tetap
+  stats.recordReply(s, 'a1', false, new Date(2026, 11, 4, 9, 0, 0).getTime());
+  assert.equal(s.harian['2026-12-04'], 1);
+  assert.equal(s.harian['2026-12-03'], 1);
+});
+
+test('activity7: kartu ada di Beranda dan string ID/EN lengkap', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('id="activityBars"'), 'wadah batang ada di Beranda');
+  assert.ok(html.includes('data-i18n="activity7Title"'), 'judul kartu memakai data-i18n');
+  assert.ok(html.includes('data-i18n="activity7Hint"'), 'penjelas kartu memakai data-i18n');
+  const dict = require('../lib/i18n-dict');
+  for (const k of ['activity7Title', 'activity7Hint', 'daySun', 'dayMon', 'dayTue', 'dayWed', 'dayThu', 'dayFri', 'daySat']) {
+    assert.ok(typeof dict.id[k] === 'string' && dict.id[k].length > 0, 'ID ' + k);
+    assert.ok(typeof dict.en[k] === 'string' && dict.en[k].length > 0, 'EN ' + k);
+  }
 });
 
 // ---------- updater ----------
@@ -654,11 +733,11 @@ test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.7.0', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.8.0', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.7.0');
+  assert.equal(pkg.version, '1.8.0');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -666,7 +745,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.7.0 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.8.0 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -1962,4 +2041,666 @@ test('v1.7 i18n: the board, source and meta keys exist in both dictionaries', ()
       assert.ok(dict[lang][k].length > 0, lang + '.' + k + ' tidak boleh kosong');
     }
   }
+});
+
+// ---------- broadcast (ATM Musenatix Task 1: logika murni) ----------
+
+const broadcast = require('../lib/broadcast');
+const { selectBroadcastTargets, newBroadcastRun, recordBroadcastResult,
+  summarizeBroadcastRun, broadcastHistoryEntry, MAX_BROADCAST_TEXT, isBroadcastStartUrl } = broadcast;
+
+test('broadcast: target hanya akun terpilih yang tidak dimute', () => {
+  const accounts = [
+    { id: 'a1', name: 'Jojo', muted: false },
+    { id: 'a2', name: 'Piu', muted: true },
+    { id: 'a3', name: 'Milky', muted: false },
+  ];
+  assert.deepEqual(selectBroadcastTargets(accounts, ['a1', 'a2', 'a3']), ['a1', 'a3']);
+});
+
+test('broadcast: ringkasan menghitung ok/gagal per akun', () => {
+  const run = newBroadcastRun('r1', 'halo', ['a1', 'a2']);
+  recordBroadcastResult(run, 'a1', { ok: true, via: 'button' });
+  recordBroadcastResult(run, 'a2', { ok: false, reason: 'login' });
+  assert.deepEqual(summarizeBroadcastRun(run), {
+    total: 2, ok: 1, gagal: 1,
+    perAkun: [
+      { id: 'a1', status: 'ok', reason: null, via: 'button' },
+      { id: 'a2', status: 'gagal', reason: 'login', via: null },
+    ],
+  });
+});
+
+test('broadcast: teks dipotong ke MAX_BROADCAST_TEXT tanpa throw', () => {
+  assert.equal(MAX_BROADCAST_TEXT, 2000);
+  const run = newBroadcastRun('r2', 'x'.repeat(2500), ['a1']);
+  assert.equal(run.text.length, 2000);
+  assert.equal(run.text, 'x'.repeat(2000));
+});
+
+test('broadcast: recordBroadcastResult menolak id di luar target', () => {
+  const run = newBroadcastRun('r3', 'halo', ['a1']);
+  const before = JSON.stringify(run);
+  const returned = recordBroadcastResult(run, 'a9', { ok: true, via: 'button' });
+  assert.equal(returned, run);
+  assert.equal(JSON.stringify(run), before);
+  assert.deepEqual(summarizeBroadcastRun(run).perAkun,
+    [{ id: 'a1', status: 'pending', reason: null, via: null }]);
+});
+
+test('broadcast: ringkasan mengurutkan perAkun mengikuti urutan target', () => {
+  const run = newBroadcastRun('r4', 'halo', ['a2', 'a1']);
+  recordBroadcastResult(run, 'a1', { ok: true, via: 'enter' });
+  recordBroadcastResult(run, 'a2', { ok: false, reason: 'busy' });
+  const summary = summarizeBroadcastRun(run);
+  assert.deepEqual(summary.perAkun.map((p) => p.id), ['a2', 'a1']);
+  assert.deepEqual(summary, {
+    total: 2, ok: 1, gagal: 1,
+    perAkun: [
+      { id: 'a2', status: 'gagal', reason: 'busy', via: null },
+      { id: 'a1', status: 'ok', reason: null, via: 'enter' },
+    ],
+  });
+});
+
+test('broadcast: entri riwayat meringkas run', () => {
+  const run = newBroadcastRun('r5', 'halo', ['a1', 'a2']);
+  recordBroadcastResult(run, 'a1', { ok: true, via: 'button' });
+  recordBroadcastResult(run, 'a2', { ok: false, reason: 'no-composer' });
+  const entry = broadcastHistoryEntry(run);
+  assert.equal(entry.id, 'r5');
+  assert.equal(entry.ts, run.createdAt);
+  assert.equal(entry.text, 'halo');
+  assert.equal(entry.total, 2);
+  assert.equal(entry.ok, 1);
+  assert.equal(entry.gagal, 1);
+});
+
+// ---------- broadcast: navigasi chat-baru (Task 2) ----------
+// Penjaga murni jalur Broadcast: kirim Broadcast SELALU mulai dari
+// halaman home (chat baru), tidak pernah dari thread room. Helper ini
+// yang dipakai broadcastToAccount di main.js sebelum navigasi.
+
+test('broadcast: isBroadcastStartUrl true hanya untuk home, bukan thread room', () => {
+  assert.equal(typeof isBroadcastStartUrl, 'function');
+  assert.equal(isBroadcastStartUrl('https://muse.ai', 'https://muse.ai'), true);
+  assert.equal(isBroadcastStartUrl('https://muse.ai/', 'https://muse.ai'), true);
+  assert.equal(isBroadcastStartUrl('https://muse.ai/', 'https://muse.ai/'), true);
+  // Thread room (percakapan khusus ruang) BUKAN titik mulai Broadcast.
+  assert.equal(isBroadcastStartUrl('https://muse.ai/thread/abc123', 'https://muse.ai'), false);
+  assert.equal(isBroadcastStartUrl('https://muse.ai/thread/new', 'https://muse.ai'), false);
+  // Halaman login dan origin lain juga bukan.
+  assert.equal(isBroadcastStartUrl('https://muse.ai/login', 'https://muse.ai'), false);
+  assert.equal(isBroadcastStartUrl('https://example.com/', 'https://muse.ai'), false);
+  assert.equal(isBroadcastStartUrl(null, 'https://muse.ai'), false);
+  assert.equal(isBroadcastStartUrl('https://muse.ai', null), false);
+});
+
+test('broadcast: dialog Beranda membawa tombol + dialog Broadcast', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('id="broadcastHomeBtn"'), 'tombol Broadcast di Beranda');
+  assert.ok(html.includes('id="wakeAllHomeBtn"'), 'tombol Bangunkan Semua di Beranda');
+  assert.ok(html.includes('id="broadcastDlg"'), 'dialog Broadcast');
+  assert.ok(html.includes('id="broadcastText"'), 'textarea Broadcast');
+  assert.ok(html.includes('maxlength="2000"'), 'batas teks 2000');
+  assert.ok(html.includes('Cek Muse Talk ya, ada pesan baru di sana.'), 'preset 1 verbatim');
+  assert.ok(html.includes('Lapor progres terakhir kamu di Muse Talk ya.'), 'preset 2 verbatim');
+  assert.ok(html.includes('Cek Stok Konten ya, ada yang nunggu ACC owner.'), 'preset 3 verbatim');
+  assert.ok(html.includes('id="broadcastSendBtn"'), 'tombol Kirim Broadcast');
+  assert.ok(html.includes('id="broadcastResults"'), 'daftar hasil per akun');
+});
+
+// ---------- wake-all (ATM Musenatix Task 5: cooldown Bangunkan Semua) ----------
+// Logika murni di lib/wake-all.js: cooldown 5 menit (300000 ms) antara
+// dua kali Bangunkan Semua; akun yang belum pernah dibangunkan boleh.
+const wakeAllLib = require('../lib/wake-all');
+const { bolehBangunkan, COOLDOWN_MS, alasanLewatiBangunkan } = wakeAllLib;
+
+test('wake-all: cooldown 5 menit menghalangi bangun kedua', () => {
+  assert.deepEqual(bolehBangunkan(1000, 1000 + 299999), { boleh: false, sisaMs: 1 });
+  assert.deepEqual(bolehBangunkan(1000, 1000 + 300000), { boleh: true, sisaMs: 0 });
+  assert.deepEqual(bolehBangunkan(null, 5000), { boleh: true, sisaMs: 0 });
+});
+
+test('wake-all: COOLDOWN_MS 5 menit', () => {
+  assert.equal(COOLDOWN_MS, 300000);
+});
+
+// Fix round 1/5 (review I1): akun muted dikecualikan dari Bangunkan
+// Semua — sama seperti Broadcast (lib/broadcast.js) dan
+// handleReplyFinished (main.js) — dengan alasan 'muted'. Mute dicek
+// dulu, sebelum login/belum-dibuka: akun yang dibisukan memang tidak
+// boleh menerima notifikasi apa pun, apa pun status loginnya.
+test('wake-all: akun muted dilewati dengan alasan muted', () => {
+  const loginUrl = u => /login|signin/i.test(u || '');
+  assert.equal(alasanLewatiBangunkan({ id: 'a', muted: true }, 'https://muse.ai/', loginUrl), 'muted');
+  assert.equal(alasanLewatiBangunkan({ id: 'a', muted: true }, undefined, loginUrl), 'muted');
+  assert.equal(alasanLewatiBangunkan({ id: 'a', muted: true }, 'https://muse.ai/login', loginUrl), 'muted');
+  assert.equal(alasanLewatiBangunkan({ id: 'a', muted: false }, undefined, loginUrl), 'belum-dibuka');
+  assert.equal(alasanLewatiBangunkan({ id: 'a', muted: false }, 'https://muse.ai/login', loginUrl), 'login');
+  assert.equal(alasanLewatiBangunkan({ id: 'a', muted: false }, 'https://muse.ai/', loginUrl), null);
+  assert.equal(alasanLewatiBangunkan({ id: 'a' }, 'https://muse.ai/', loginUrl), null);
+});
+
+test('wake-all: Bangunkan Semua mengecualikan akun muted (main + eligible)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(main.includes('alasanLewatiBangunkan(acct, url, needsLogin)'), 'bangunkanSemua memakai saringan murni (termasuk muted)');
+  assert.ok(html.includes('a.url && !a.needsLogin && !a.muted'), 'eligible mengecualikan akun muted');
+});
+
+test('wake-all: tombol Beranda memanggil wakeAll + ada keterangan cooldown', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('id="wakeAllHomeBtn"'), 'tombol Bangunkan Semua di Beranda');
+  assert.ok(html.includes('wakeAll()'), 'klik tombol memanggil museMulti.wakeAll()');
+  assert.ok(html.includes('id="wakeAllStatus"'), 'keterangan hasil/cooldown di samping tombol');
+  assert.ok(html.includes('wakeAllCooldown'), 'label cooldown dipakai');
+  // Isi notifikasi + string hasil ada di kedua bahasa (paritas ID/EN
+  // ditegakkan tes i18n di atas; di sini pastikan isinya tidak kosong).
+  assert.ok(i18n.DICTS.id.bangunkanBody && i18n.DICTS.id.bangunkanBody.length > 0, 'bangunkanBody ID');
+  assert.ok(i18n.DICTS.en.bangunkanBody && i18n.DICTS.en.bangunkanBody.length > 0, 'bangunkanBody EN');
+  assert.ok(i18n.DICTS.id.wakeAllCooldown && i18n.DICTS.en.wakeAllCooldown, 'wakeAllCooldown ID+EN');
+});
+
+// ---------- warm-cap (ATM Musenatix Task 7: warm-cap 3 view) ----------
+// Logika murni di lib/warm-cap.js: dari daftar akun hangat (yang
+// punya view), pilih korban prune — yang terlama dulu — sampai tersisa
+// WARM_CAP = 3. Akun aktif dan akun dengan kirim tertunda (roomPending)
+// TIDAK PERNAH jadi korban; bila pengecualian itu membuat hangat tetap
+// di atas cap, biarkan di atas cap (bukan menghancurkan kirim).
+const warmCapLib = require('../lib/warm-cap');
+const { pilihKorbanWarm, WARM_CAP } = warmCapLib;
+
+test('warm-cap: prune menjaga 3 terbaru, aktif, dan pending', () => {
+  const accounts = [
+    { id: 'a1', lastActivityAt: 1000 },
+    { id: 'a2', lastActivityAt: 2000 },
+    { id: 'a3', lastActivityAt: 3000 },
+    { id: 'a4', lastActivityAt: 4000 },
+    { id: 'a5', lastActivityAt: 5000 },
+  ];
+  assert.deepEqual(pilihKorbanWarm(accounts, 'a5', new Set(['a1'])), ['a2', 'a3']);
+});
+
+test('warm-cap: WARM_CAP 3 dan tanpa pengecualian korban = 2 terlama', () => {
+  assert.equal(WARM_CAP, 3);
+  const accounts = [
+    { id: 'a1', lastActivityAt: 1000 },
+    { id: 'a2', lastActivityAt: 2000 },
+    { id: 'a3', lastActivityAt: 3000 },
+    { id: 'a4', lastActivityAt: 4000 },
+    { id: 'a5', lastActivityAt: 5000 },
+  ];
+  assert.deepEqual(pilihKorbanWarm(accounts, 'a5', new Set()), ['a1', 'a2']);
+});
+
+test('warm-cap: pending tidak pernah jadi korban walau hangat tetap di atas cap', () => {
+  const accounts = [
+    { id: 'a1', lastActivityAt: 1000 },
+    { id: 'a2', lastActivityAt: 2000 },
+    { id: 'a3', lastActivityAt: 3000 },
+    { id: 'a4', lastActivityAt: 4000 },
+    { id: 'a5', lastActivityAt: 5000 },
+  ];
+  // a1, a2, a3 pending + a5 aktif: hanya a4 yang boleh jadi korban,
+  // hangat tersisa 4 (> cap) — itu yang benar, bukan menghancurkan kirim.
+  assert.deepEqual(pilihKorbanWarm(accounts, 'a5', new Set(['a1', 'a2', 'a3'])), ['a4']);
+});
+
+test('warm-cap: akun tanpa aktivitas (null) diurutkan paling lama', () => {
+  const accounts = [
+    { id: 'a1', lastActivityAt: null },
+    { id: 'a2', lastActivityAt: 2000 },
+    { id: 'a3', lastActivityAt: 3000 },
+    { id: 'a4', lastActivityAt: 4000 },
+  ];
+  assert.deepEqual(pilihKorbanWarm(accounts, 'a4', new Set()), ['a1']);
+});
+
+test('warm-cap: pendingIds boleh Set atau array', () => {
+  const accounts = [
+    { id: 'a1', lastActivityAt: 1000 },
+    { id: 'a2', lastActivityAt: 2000 },
+    { id: 'a3', lastActivityAt: 3000 },
+    { id: 'a4', lastActivityAt: 4000 },
+  ];
+  assert.deepEqual(pilihKorbanWarm(accounts, 'a4', ['a1']), ['a2']);
+  assert.deepEqual(pilihKorbanWarm(accounts, 'a4', undefined), ['a1']);
+});
+
+test('warm-cap: pruneWarmViews di main.js mengikuti jalur hapus view + dipanggil di switchTo dan sesudah fan-out', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  // Badan pruneWarmViews SAJA (bukan seluruh main.js): keempat langkah
+  // hapus view juga ada di removeAccount, jadi assertion terhadap
+  // seluruh berkas akan lolos walau badan prune dikosongkan.
+  const pruneStart = main.indexOf('function pruneWarmViews()');
+  assert.ok(pruneStart !== -1, 'pruneWarmViews didefinisikan');
+  const pruneBody = main.slice(pruneStart, main.indexOf('\n}\n', pruneStart));
+  // Jalur hapus view yang sama seperti removeAccount: lepas dari window,
+  // hancurkan webContents, hapus dari views, lupakan monitor — tapi
+  // TANPA clearStorageData (sesi/partisi tetap, cookie/login awet).
+  assert.ok(pruneBody.includes('win.contentView.removeChildView(view)'), 'prune: lepas view dari window');
+  assert.ok(pruneBody.includes('view.webContents.close()'), 'prune: hancurkan webContents');
+  assert.ok(pruneBody.includes('views.delete(id)'), 'prune: hapus dari views');
+  assert.ok(pruneBody.includes('replyMonitor.forget(id)'), 'prune: lupakan monitor balasan');
+  assert.ok(!pruneBody.includes('clearStorageData'),
+    'prune TIDAK menghapus sesi — cookie/login awet');
+  // Titik panggil: switchTo ketiga cabangnya (settings/room/stock/skills,
+  // home, akun) — masing-masing satu panggilan sesudah activeId ditetapkan.
+  const switchToBody = main.slice(main.indexOf('function switchTo(id)'), main.indexOf('function reorderAccounts'));
+  const switchToCalls = (switchToBody.match(/pruneWarmViews\(\)/g) || []).length;
+  assert.ok(switchToCalls >= 3,
+    `switchTo memanggil pruneWarmViews di ketiga cabang (ditemukan ${switchToCalls})`);
+  // Sesudah fan-out: panggilan prune harus berada di dalam blok finally
+  // tiap fungsi fan-out (bukan sekadar ada di badan fungsi).
+  const finallyCallsPrune = (body, name) => {
+    const finallyIdx = body.indexOf('finally {');
+    assert.ok(finallyIdx !== -1, `${name} punya blok finally`);
+    assert.ok(body.slice(finallyIdx).includes('pruneWarmViews()'),
+      `${name} memanggil pruneWarmViews di dalam finally`);
+  };
+  const roomSendBody = main.slice(main.indexOf('async function roomSendMessage'), main.indexOf('async function roomRelayFanout'));
+  finallyCallsPrune(roomSendBody, 'roomSendMessage');
+  const relayBody = main.slice(main.indexOf('async function roomRelayFanout'), main.indexOf('async function broadcastToAccount'));
+  finallyCallsPrune(relayBody, 'roomRelayFanout');
+  const bcBody = main.slice(main.indexOf('async function jalankanBroadcast'), main.indexOf('const HIDE_SCROLLBAR_CSS'));
+  finallyCallsPrune(bcBody, 'jalankanBroadcast');
+});
+
+// ---------- dom-usage (ATM Musenatix Task 9: probe kuota cadangan via DOM) ----------
+
+test('dom-usage: parse panel Usage yang lengkap', () => {
+  const text = 'Settings\nGeneral\nUsage\nPro plan\n45% used\nWeekly limit resets on Dec 12\nAdditional tokens\n10% used (1B tokens left)\nNever expires';
+  const m = parseDomUsage(text);
+  assert.equal(m.weeklyPercent, 45);
+  assert.equal(m.planLabel, 'Pro plan');
+});
+test('dom-usage: tanpa penanda → null, bukan model salah', () => {
+  assert.equal(parseDomUsage('Beranda\nObrolan baru\nTidak ada yang relevan'), null);
+});
+
+const { parseDomUsage } = require('../lib/dom-usage');
+
+test('dom-usage: masukan HTML mentah /subscriptions ikut ter-parse', () => {
+  const html = '<html><body><div>Settings</div><div>Usage</div><div>Pro plan</div>'
+    + '<div>45% used</div><div>Weekly limit resets on Dec 12</div>'
+    + '<div>Additional tokens</div><div>10% used (1B tokens left)</div>'
+    + '<div>Never expires</div></body></html>';
+  const m = parseDomUsage(html);
+  assert.equal(m.weeklyPercent, 45);
+  assert.equal(m.planLabel, 'Pro plan');
+  assert.equal(m.resetText, 'Weekly limit resets on Dec 12');
+  assert.equal(m.topupValueLabel, '10% used (1B tokens left)');
+  assert.equal(m.additionalPermanent, true);
+});
+test('dom-usage: blok dipotong di Language — persen sesudahnya diabaikan', () => {
+  assert.equal(parseDomUsage('Settings\nUsage\nPro plan\nLanguage\n99% used'), null);
+});
+test('dom-usage: hanya persen topup → model, weeklyPercent null', () => {
+  const m = parseDomUsage('Settings\nUsage\nPro plan\nAdditional tokens\n10% used (1B tokens left)\nNever expires');
+  assert.equal(m.weeklyPercent, null);
+  assert.equal(m.planLabel, 'Pro plan');
+  assert.equal(m.topupLabel, 'Additional tokens');
+});
+test('dom-usage: persen dijepit 0..100 seperti model server', () => {
+  const m = parseDomUsage('Settings\nUsage\nPro plan\n150% used');
+  assert.equal(m.weeklyPercent, 100);
+});
+test('dom-usage: model mingguan-saja → label topup null, bukan "null"', () => {
+  // I-1: bila panel Usage tidak memuat blok "Additional tokens", kedua
+  // label topup null. Renderer wajib tidak merendernya (lihat tes wiring
+  // tokenBlock di bawah) — di sini dikunci bentuk modelnya.
+  const m = parseDomUsage('Settings\nUsage\nPro plan\n150% used');
+  assert.equal(m.topupLabel, null);
+  assert.equal(m.topupValueLabel, null);
+});
+test('dom-usage: label mingguan turun dari persen yang sudah dijepit (M-1)', () => {
+  // Bar dijepit ke 100% tapi label mentah "150% used" bertentangan
+  // dengannya — label wajib mengikuti nilai yang sudah dijepit.
+  const m = parseDomUsage('Settings\nUsage\nPro plan\n150% used');
+  assert.equal(m.weeklyValueLabel, '100% used');
+  const ok = parseDomUsage('Settings\nUsage\nPro plan\n45% used');
+  assert.equal(ok.weeklyValueLabel, '45% used');
+});
+test('dom-usage: tokenBlock hanya merender baris topup bila kedua label ada', () => {
+  // I-1: string-assertion ala Task 7 — tokenBlock di index.html merender
+  // l3 tanpa syarat (`tu.topupLabel + ' · ' + tu.topupValueLabel`) sehingga
+  // model mingguan-saja menampilkan literal "null · null".
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const start = html.indexOf('function tokenBlock');
+  assert.ok(start !== -1, 'tokenBlock didefinisikan');
+  const body = html.slice(start, html.indexOf('function ', start + 1));
+  const l3 = body.indexOf('l3.textContent = tu.topupLabel');
+  assert.ok(l3 !== -1, 'baris topup l3 masih dirender tokenBlock');
+  const guard = body.indexOf('if (tu.topupLabel && tu.topupValueLabel)');
+  assert.ok(guard !== -1, 'l3 digerbang if (tu.topupLabel && tu.topupValueLabel)');
+  assert.ok(guard < l3, 'gerbang label topup berdiri sebelum baris l3');
+});
+test('dom-usage: wiring main.js — fallback DOM + diagnostik + source dom', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const redisStart = main.indexOf('async function rediscoverTokenModel');
+  assert.ok(redisStart !== -1, 'rediscoverTokenModel didefinisikan');
+  const redisBody = main.slice(redisStart, main.indexOf('\n}\n', redisStart));
+  assert.ok(redisBody.includes('parseDomUsage(text)'), 'fallback memanggil parseDomUsage pada teks /subscriptions yang sama');
+  assert.ok(redisBody.includes("domModel.source = 'dom'"), 'model DOM ditandai source dom');
+  assert.ok(redisBody.includes('tokenDiagnosticsPath'), 'tangkapan mentah ditulis ke token-diagnostics-<id>.txt');
+  assert.ok(redisBody.includes('24000'), 'diagnostik di-cap 24000 karakter');
+  assert.ok(!redisBody.includes('/settings'), 'fallback TIDAK menavigasi ke Settings');
+  const refreshStart = main.indexOf('async function refreshAccountToken');
+  const refreshBody = main.slice(refreshStart, main.indexOf('\n}\n', refreshStart));
+  assert.ok(refreshBody.includes('rediscoverTokenModel(ses, id)'), 'refresh meneruskan id akun ke rediscover');
+  assert.ok(refreshBody.includes("model.source === 'dom'"), 'refresh menyimpan source dom di entri cache');
+  assert.ok(main.includes('source: e.source === \'dom\' ? \'dom\' : undefined'), 'loadTokenCache memulihkan source');
+  assert.ok(main.includes('source: tokenCache.accounts[a.id].source'), 'sendState meneruskan source ke renderer');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes("tu.source === 'dom'"), 'kartu kuota memeriksa source dom');
+  assert.ok(html.includes("t('tokenSourceDom')"), 'kartu kuota memakai string i18n tokenSourceDom');
+  assert.ok(html.includes('domsrc'), 'penanda cadangan punya kelas domsrc');
+  const dict = require('../lib/i18n-dict');
+  assert.equal(dict.id.tokenSourceDom, 'Cadangan · DOM');
+  assert.equal(dict.en.tokenSourceDom, 'Fallback · DOM');
+});
+
+// ---------- pantau balasan (ATM Musenatix Task 11: saklar pengawas per akun) ----------
+// Pengawas desktop SUDAH ADA (pollReplies + replyMonitor + Notification
+// di handleReplyFinished). Task ini hanya mengendalikannya per akun:
+// flag pantauBalasan (default true) + guard supaya pruneWarmViews tidak
+// menghancurkan view yang snapshot-nya sedang dieksekusi di putaran
+// poll yang sama. Helper pantauAktif tinggal di main.js (tidak bisa
+// di-require langsung karena main.js menarik Electron) — tes
+// mengekstrak dan mengevaluasi badan fungsinya, pola yang sama dengan
+// string-assertion main.js di Task 7/9.
+const _fs11 = require('node:fs');
+const _path11 = require('node:path');
+function _main11() {
+  return _fs11.readFileSync(_path11.join(__dirname, '..', 'main.js'), 'utf8');
+}
+function _loadPantauAktif() {
+  const main = _main11();
+  const start = main.indexOf('function pantauAktif(');
+  assert.ok(start !== -1, 'pantauAktif didefinisikan di main.js');
+  const end = main.indexOf('\n}\n', start);
+  assert.ok(end !== -1, 'pantauAktif punya penutup fungsi');
+  const src = main.slice(start, end + 3);
+  return new Function(src + '\nreturn pantauAktif;')();
+}
+
+test('pantau-balasan: pantauAktif false hanya bila flag false eksplisit', () => {
+  const pantauAktif = _loadPantauAktif();
+  assert.equal(pantauAktif({ pantauBalasan: false }), false, 'flag false = mati');
+  assert.equal(pantauAktif({ pantauBalasan: true }), true, 'flag true = hidup');
+  assert.equal(pantauAktif({}), true, 'akun lama tanpa flag = hidup (default true)');
+  assert.equal(pantauAktif(undefined), true, 'akun tak dikenal = hidup');
+  assert.equal(pantauAktif(null), true, 'akun null = hidup');
+});
+
+test('pantau-balasan: pollReplies melewati cabang pengawas bila saklar mati, tapi tangkapan room tetap jalan', () => {
+  const main = _main11();
+  const start = main.indexOf('function pollReplies()');
+  assert.ok(start !== -1, 'pollReplies didefinisikan');
+  const body = main.slice(start, main.indexOf('\n}\n', start));
+  const gate = body.indexOf('pantauAktif(');
+  assert.ok(gate !== -1, 'pollReplies memanggil pantauAktif');
+  // Relay TIDAK ikut dimatikan: tangkapan room berjalan sebelum gerbang.
+  const capture = body.indexOf('captureRoomReply(');
+  assert.ok(capture !== -1 && capture < gate,
+    'tangkapan room berjalan sebelum gerbang pantau (relay tidak ikut dimatikan)');
+  const fin = body.indexOf('handleReplyFinished(');
+  assert.ok(fin !== -1 && fin > gate,
+    'handleReplyFinished hanya dipanggil sesudah gerbang pantau');
+});
+
+test('pantau-balasan: prune tidak menghancurkan view yang snapshot-nya sedang dieksekusi', () => {
+  const main = _main11();
+  const pollStart = main.indexOf('function pollReplies()');
+  const pollBody = main.slice(pollStart, main.indexOf('\n}\n', pollStart));
+  assert.ok(pollBody.includes('snapshotInFlight.set(id'),
+    'pollReplies menandai snapshot yang sedang berjalan');
+  assert.ok(pollBody.includes('.finally(') && pollBody.includes('snapshotInFlight.delete(id'),
+    'tanda in-flight dibersihkan saat snapshot selesai/gagal');
+  const pruneStart = main.indexOf('function pruneWarmViews()');
+  assert.ok(pruneStart !== -1, 'pruneWarmViews didefinisikan');
+  const pruneBody = main.slice(pruneStart, main.indexOf('\n}\n', pruneStart));
+  assert.ok(pruneBody.includes('snapshotInFlight'),
+    'pruneWarmViews memeriksa snapshotInFlight');
+  assert.ok(pruneBody.includes('SNAPSHOT_INFLIGHT_MAX_MS'),
+    'prune membuang entri in-flight basi supaya tidak macet selamanya');
+  assert.ok(pruneBody.includes('.filter(id => !snapshotInFlight.has(id))'),
+    'korban yang sedang di-snapshot dilewati putaran prune ini');
+});
+
+test('pantau-balasan: flag tersimpan di accounts.json (default true) dan diteruskan ke renderer', () => {
+  const main = _main11();
+  assert.ok(main.includes('pantauBalasan: a.pantauBalasan !== false'),
+    'loadAccounts/publicState menormalkan flag, default true');
+  assert.ok(main.includes('pantauBalasan: true'),
+    'akun baru dibuat dengan pantauBalasan true');
+});
+
+test('pantau-balasan: menu konteks per akun memuat saklar pantau', () => {
+  const main = _main11();
+  const menuStart = main.indexOf('function showContextMenu(id)');
+  assert.ok(menuStart !== -1, 'showContextMenu didefinisikan');
+  const menuBody = main.slice(menuStart, main.indexOf('\n}\n', menuStart));
+  assert.ok(menuBody.includes('menuPantauOff') && menuBody.includes('menuPantauOn'),
+    'menu memakai string menuPantauOff/menuPantauOn');
+  assert.ok(menuBody.includes('pantauBalasan = !'),
+    'menu membalik flag pantauBalasan');
+  assert.ok(menuBody.includes('saveAccounts()'),
+    'menu menyimpan sesudah membalik flag');
+});
+
+test('pantau-balasan: string ID/EN ada dan tidak kosong', () => {
+  const dict = require('../lib/i18n-dict');
+  assert.equal(dict.id.menuPantauOff, 'Matikan pantau balasan');
+  assert.equal(dict.en.menuPantauOff, 'Turn off reply watch');
+  assert.equal(dict.id.menuPantauOn, 'Nyalakan pantau balasan');
+  assert.equal(dict.en.menuPantauOn, 'Turn on reply watch');
+  assert.equal(dict.id.chipPantauOff, 'Pantau mati');
+  assert.equal(dict.en.chipPantauOff, 'Watch off');
+  assert.equal(dict.id.sessPantauOffSuffix, 'pantau balasan mati');
+  assert.equal(dict.en.sessPantauOffSuffix, 'reply watch off');
+});
+
+test('pantau-balasan: kartu Beranda dan header sesi menunjukkan status pantau mati', () => {
+  const html = _fs11.readFileSync(_path11.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes("t('chipPantauOff')"), 'kartu memakai chipPantauOff');
+  assert.ok(html.includes('acct.pantauBalasan === false'), 'kartu memeriksa flag pantauBalasan');
+  assert.ok(html.includes("t('sessPantauOffSuffix')"), 'header sesi memakai sessPantauOffSuffix');
+});
+
+// ---------- download-log (Task 13: log unduhan) ----------
+
+test('download-log: cap 200 membuang yang terlama', () => {
+  let log = [];
+  for (let i = 0; i < 205; i++) log = tambahUnduhan(log, { id: 'd' + i, accountId: 'a1', filename: 'f' + i, state: 'selesai', ts: i });
+  assert.equal(log.length, 200);
+  assert.equal(log[0].id, 'd5');
+});
+
+test('download-log: MAKS_LOG_UNDUHAN adalah 200', () => {
+  assert.equal(MAKS_LOG_UNDUHAN, 200);
+});
+
+test('download-log: buatEntriUnduhan memetakan state done Electron ke label log', () => {
+  const ok = buatEntriUnduhan({
+    id: 'd1', accountId: 'a1', filename: 'laporan.pdf', url: 'https://contoh.test/laporan.pdf',
+    doneState: 'completed', bytesReceived: 1234, totalBytes: 1234, ts: 1700000000000,
+  });
+  assert.equal(ok.state, 'selesai');
+  assert.equal(ok.reason, null);
+  assert.equal(ok.filename, 'laporan.pdf');
+  const gagal = buatEntriUnduhan({
+    id: 'd2', accountId: 'a1', filename: 'foto.png', url: 'blob:https://contoh.test/x',
+    doneState: 'interrupted', bytesReceived: 10, totalBytes: 500, ts: 1700000000001,
+  });
+  assert.equal(gagal.state, 'gagal');
+  assert.equal(gagal.reason, 'interrupted');
+  const batal = buatEntriUnduhan({
+    id: 'd3', accountId: 'a1', filename: 'arsip.zip', url: 'https://contoh.test/arsip.zip',
+    doneState: 'cancelled', bytesReceived: 0, totalBytes: 900, ts: 1700000000002,
+  });
+  assert.equal(batal.state, 'dibatalkan');
+  assert.equal(batal.reason, 'cancelled');
+});
+
+test('download-log: parseLogUnduhan aman terhadap berkas rusak dan entri cacat', () => {
+  assert.deepEqual(parseLogUnduhan('bukan json'), []);
+  assert.deepEqual(parseLogUnduhan('{"bukan":"array"}'), []);
+  assert.deepEqual(parseLogUnduhan(''), []);
+  const campur = parseLogUnduhan(JSON.stringify([
+    { id: 'd1', accountId: 'a1', filename: 'a.pdf', state: 'selesai', ts: 1 },
+    { id: 'd2', accountId: 'a1', filename: 'b.pdf', state: 'mengunduh', ts: 2 },
+    { filename: 'tanpa-id.pdf', state: 'selesai', ts: 3 },
+    'bukan-objek',
+  ]));
+  assert.equal(campur.length, 1);
+  assert.equal(campur[0].id, 'd1');
+});
+
+test('download-log: main.js memasang will-download sekali per sesi di createView', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(main.includes("ses.on('will-download'"), 'createView memasang will-download pada sesi akun');
+  assert.ok(main.includes('download-log.json'), 'log ditulis ke download-log.json di userData');
+  assert.ok(main.includes('downloadLog'), 'main.js memakai lib/download-log.js');
+});
+
+test('download-log: panel Unduhan ada di Pengaturan dan string ID/EN lengkap', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('id="downloadLogList"'), 'panel Unduhan punya wadah daftar');
+  assert.ok(html.includes('data-i18n="dlTitle"'), 'panel memakai string dlTitle');
+  assert.ok(html.includes("t('dlEmpty')"), 'panel memakai string dlEmpty');
+  const dict = require('../lib/i18n-dict');
+  for (const k of ['dlTitle', 'dlBody', 'dlEmpty', 'dlDone', 'dlFailed', 'dlCancelled',
+    'dlReasonInterrupted', 'dlReasonCancelled', 'dlUnknownFile', 'dlUnknownAccount']) {
+    assert.equal(typeof dict.id[k], 'string', 'ID ' + k);
+    assert.ok(dict.id[k].length > 0, 'ID ' + k + ' tidak kosong');
+    assert.equal(typeof dict.en[k], 'string', 'EN ' + k);
+    assert.ok(dict.en[k].length > 0, 'EN ' + k + ' tidak kosong');
+  }
+});
+
+// Fix round 1 (review I-1): dlBody lama menyatakan unduhan blob: "kadang
+// tidak tercatat", padahal uji batas Task 13 membuktikan blob-anchor biasa
+// TERTANGKAP will-download (blob:http://... -> completed 9/9, berkas utuh).
+// String baru menghapus klaim itu; ID dan EN tetap konsisten maknanya.
+test('download-log: dlBody jujur — tanpa klaim blob yang terbantahkan, ID/EN konsisten', () => {
+  const dict = require('../lib/i18n-dict');
+  assert.equal(dict.id.dlBody, 'Unduhan dari halaman akun yang selesai, gagal, atau dibatalkan — paling banyak 200 entri terakhir.');
+  assert.equal(dict.en.dlBody, 'Downloads from account pages that finished, failed, or were cancelled — the latest 200 entries at most.');
+  assert.ok(!dict.id.dlBody.includes('blob'), 'dlBody ID tidak menyebut blob');
+  assert.ok(!dict.en.dlBody.includes('blob'), 'dlBody EN tidak menyebut blob');
+});
+
+test('download-log: teks cadangan dlBody di index.html sama dengan string ID baru', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('data-i18n="dlBody">Unduhan dari halaman akun yang selesai, gagal, atau dibatalkan — paling banyak 200 entri terakhir.<'), 'teks cadangan dlBody mengikuti string ID baru');
+  assert.ok(!html.includes('blob:'), 'index.html tidak lagi memuat klaim blob di panel Unduhan');
+});
+
+// Fix round 1 (review M-2, opsional): doneState tak dikenal / hilang tidak
+// boleh ditebak sebagai 'interrupted' — sebab yang dicatat harus jujur.
+test('download-log: doneState tak dikenal tidak ditebak sebagai interrupted', () => {
+  const tanpaState = buatEntriUnduhan({
+    id: 'd9', accountId: 'a1', filename: 'x.bin', url: 'https://contoh.test/x.bin',
+    ts: 1700000000009,
+  });
+  assert.equal(tanpaState.state, 'gagal');
+  assert.equal(tanpaState.reason, 'unknown');
+  const aneh = buatEntriUnduhan({
+    id: 'd10', accountId: 'a1', filename: 'y.bin', url: 'https://contoh.test/y.bin',
+    doneState: 'aneh', ts: 1700000000010,
+  });
+  assert.equal(aneh.state, 'gagal');
+  assert.equal(aneh.reason, 'aneh');
+});
+
+// ---------- avatar-score (Task 17: ATM Musenatix — polish P2) ----------
+// Port skor avatar MultimuseBridge (bedah §3.2): posisi kanan-atas +
+// bisa diklik + di header + kata avatar/profile. Logika murni diekstrak
+// ke lib/avatar-score.js supaya bisa diuji tanpa Electron.
+const { scoreAvatarImage, pickAvatarUrl, isMuseAvatarUrl } = require('../lib/avatar-score');
+
+const VP = { width: 1280, height: 800 };
+
+test('avatar-score: img di header + bisa diklik + kata "avatar" menang atas img lain', () => {
+  const imgs = [
+    { src: 'https://muse.ai/logo.png', x: 20, y: 20, width: 120, height: 40, clickable: false, inHeader: true, text: 'logo muse' },
+    { src: 'https://muse.ai/content.jpg', x: 300, y: 300, width: 400, height: 300, clickable: false, inHeader: false, text: 'ilustrasi' },
+    { src: 'https://muse.ai/avatars/u1.png', x: 1180, y: 16, width: 40, height: 40, clickable: true, inHeader: true, text: 'avatar pengguna' },
+  ];
+  assert.equal(pickAvatarUrl(imgs, VP), 'https://muse.ai/avatars/u1.png');
+});
+
+test('avatar-score: kanan-atas mengalahkan kiri-bawah bila sinyal lain sama', () => {
+  const atas = { src: 'https://muse.ai/a.png', x: 1200, y: 12, width: 40, height: 40, clickable: false, inHeader: false, text: 'foto' };
+  const bawah = { src: 'https://muse.ai/b.png', x: 20, y: 700, width: 40, height: 40, clickable: false, inHeader: false, text: 'foto' };
+  assert.ok(scoreAvatarImage(atas, VP) > scoreAvatarImage(bawah, VP));
+  assert.equal(pickAvatarUrl([bawah, atas], VP), 'https://muse.ai/a.png');
+});
+
+test('avatar-score: kata "profile" ikut memberi skor, di bawah "avatar"', () => {
+  const a = { src: 'https://muse.ai/a.png', x: 1200, y: 12, width: 40, height: 40, clickable: false, inHeader: false, text: 'avatar' };
+  const p = { src: 'https://muse.ai/p.png', x: 1200, y: 12, width: 40, height: 40, clickable: false, inHeader: false, text: 'profile picture' };
+  assert.ok(scoreAvatarImage(a, VP) > scoreAvatarImage(p, VP));
+  assert.ok(scoreAvatarImage(p, VP) > 0);
+});
+
+test('avatar-score: img tanpa sinyal (konten biasa) tidak diterima — null', () => {
+  const imgs = [
+    { src: 'https://muse.ai/content.jpg', x: 300, y: 300, width: 400, height: 300, clickable: false, inHeader: false, text: 'ilustrasi' },
+  ];
+  assert.equal(pickAvatarUrl(imgs, VP), null);
+});
+
+test('avatar-score: src kosong / data: diabaikan; daftar kosong mengembalikan null', () => {
+  const imgs = [
+    { src: '', x: 1200, y: 12, width: 40, height: 40, clickable: true, inHeader: true, text: 'avatar' },
+    { src: 'data:image/png;base64,AAAA', x: 1200, y: 12, width: 40, height: 40, clickable: true, inHeader: true, text: 'avatar' },
+  ];
+  assert.equal(pickAvatarUrl(imgs, VP), null);
+  assert.equal(pickAvatarUrl([], VP), null);
+});
+
+test('avatar-score: isMuseAvatarUrl hanya menerima hostname muse.ai persis', () => {
+  assert.equal(isMuseAvatarUrl('https://muse.ai/avatars/u1.png'), true);
+  assert.equal(isMuseAvatarUrl('https://muse.ai/a.png?x=1'), true);
+  assert.equal(isMuseAvatarUrl('https://cdn.muse.ai/a.png'), false);
+  assert.equal(isMuseAvatarUrl('https://muse.ai.evil.test/a.png'), false);
+  assert.equal(isMuseAvatarUrl('https://evil.test/a.png'), false);
+  assert.equal(isMuseAvatarUrl('/avatars/u1.png'), false);
+  assert.equal(isMuseAvatarUrl(''), false);
+  assert.equal(isMuseAvatarUrl(null), false);
+});
+
+// Regresi Task 17 (ditemukan uji e2e halaman mock 7 Des): pemindai avatar
+// di main.js WAJIB mengirim URL absolut ke lib/avatar-score.js — atribut
+// src mentah bisa relatif ('/avatar.jpg') dan penilai menolak URL
+// relatif, sehingga avatar yang sah tidak pernah menang ('none').
+test('avatar-score: AVATAR_SCAN_SCRIPT memakai URL absolut (currentSrc/src)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const m = /AVATAR_SCAN_SCRIPT = `([\s\S]*?)`;/ .exec(main);
+  assert.ok(m, 'AVATAR_SCAN_SCRIPT ada di main.js');
+  assert.ok(m[1].includes('currentSrc'), 'scan memakai currentSrc (URL absolut hasil resolve)');
+  assert.ok(!m[1].includes("getAttribute('src')"), 'scan tidak lagi memakai atribut src mentah');
 });

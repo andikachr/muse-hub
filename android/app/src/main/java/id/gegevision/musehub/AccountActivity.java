@@ -27,6 +27,16 @@ public abstract class AccountActivity extends Activity implements AccountRuntime
 
     public static final String EXTRA_NAMA = "nama_tampilan";
     public static final String EXTRA_SLOT = "nomor_slot";
+    /** Extra Broadcast (Task 4): id job + mode tersembunyi. */
+    public static final String EXTRA_BROADCAST_JOB = "broadcast_job";
+    public static final String EXTRA_BROADCAST_HIDDEN = "broadcast_tersembunyi";
+    /**
+     * Aksi COOL (Task 8): dinginkan slot ini — `AccountRuntime.cool()`
+     * lalu `finish()`. Dikirim Beranda (tombol Tutup seksi Sesi /
+     * prune warm-cap 3) ke activity slot itu; `EXTRA_SLOT` dibawa
+     * supaya activity bisa memastikan intent ini memang untuk slotnya.
+     */
+    public static final String ACTION_COOL = "id.gegevision.musehub.COOL";
 
     protected abstract int slot();
 
@@ -48,6 +58,13 @@ public abstract class AccountActivity extends Activity implements AccountRuntime
     private String modeAwal = "";
     private final android.os.Handler handlerBel =
             new android.os.Handler(android.os.Looper.getMainLooper());
+
+    // ---- Broadcast mode tersembunyi (Task 4) ----
+    private boolean broadcastTersembunyi = false;
+    private String broadcastJobId = null;
+    private boolean broadcastSudahJalan = false;
+    private final android.os.Handler handlerBroadcast =
+            new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable jajakBel = new Runnable() {
         @Override
         public void run() {
@@ -67,6 +84,17 @@ public abstract class AccountActivity extends Activity implements AccountRuntime
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Intent COOL (Task 8): dinginkan slot ini TANPA membangun UI —
+        // cool() + finish() sebelum WebView sempat ditempel ulang atau
+        // prober sempat jalan. `pasangKonteks` dulu supaya cool() punya
+        // konteks berkas untuk menghapus entri hangat (dan supaya
+        // prober yang sempat dinyalakan langsung dihentikan cool()).
+        if (intentCoolUntukSlotSaya(getIntent())) {
+            AccountRuntime.get().pasangKonteks(getApplicationContext(), slot());
+            AccountRuntime.get().cool();
+            finish();
+            return;
+        }
         // Chrome mengikuti shell desktop + tema aktif: bar --panel,
         // halaman --bg (token berganti sesuai mode di Tema).
         Tema.muat(this);
@@ -220,6 +248,103 @@ public abstract class AccountActivity extends Activity implements AccountRuntime
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
+
+        // Mode tersembunyi Broadcast (Task 4): intent membawa job + hidden.
+        // Activity ini mengirim dari WebView-nya sendiri, menulis hasil
+        // ke berkas job, lalu finish() sendiri — tanpa animasi (flag dari
+        // BroadcastActivity) dan tanpa interaksi user.
+        if (getIntent() != null
+                && getIntent().getBooleanExtra(EXTRA_BROADCAST_HIDDEN, false)) {
+            broadcastTersembunyi = true;
+            broadcastJobId = getIntent().getStringExtra(EXTRA_BROADCAST_JOB);
+            jalankanBroadcastTersembunyi();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        // Intent COOL (Task 8): slot singleTop yang activity-nya sudah
+        // hidup menerima COOL di sini. Jangan ganggu kirim Broadcast
+        // tersembunyi yang sedang berjalan di activity ini — cool()
+        // sendiri juga menolak bila job sedang mengirim untuk slot ini.
+        if (intentCoolUntukSlotSaya(intent)) {
+            if (broadcastTersembunyi) return;
+            AccountRuntime.get().cool();
+            finish();
+            return;
+        }
+        // Slot singleTop: bila Broadcast meluncurkan slot yang activity-nya
+        // sudah hidup, onCreate tidak jalan lagi — tangkap job di sini.
+        if (intent != null && intent.getBooleanExtra(EXTRA_BROADCAST_HIDDEN, false)) {
+            broadcastTersembunyi = true;
+            broadcastJobId = intent.getStringExtra(EXTRA_BROADCAST_JOB);
+            broadcastSudahJalan = false;
+            jalankanBroadcastTersembunyi();
+        }
+    }
+
+    /** True bila intent ini aksi COOL yang ditujukan ke slot activity ini. */
+    private boolean intentCoolUntukSlotSaya(Intent intent) {
+        if (intent == null || !ACTION_COOL.equals(intent.getAction())) return false;
+        int target = intent.getIntExtra(EXTRA_SLOT, slot());
+        return target == slot();
+    }
+
+    /**
+     * Mode tersembunyi Broadcast: tunggu WebView selesai memuat (poll
+     * 1 detik, maks 30 detik — halaman dingin butuh waktu; detect
+     * KirimOtomatis sendiri hanya mengulang 34 kali), lalu kirim teks
+     * job lewat AccountRuntime.kirimPesan(). Hasil ditulis ke berkas
+     * job (kecuali job sudah dibatalkan — tulisHasil juga menolak
+     * menimpa hasil terminal), lalu activity finish() sendiri.
+     * Bila job tidak ditemukan, langsung finish tanpa menulis apa pun.
+     */
+    private void jalankanBroadcastTersembunyi() {
+        if (broadcastSudahJalan) return;
+        broadcastSudahJalan = true;
+        final long mulai = System.currentTimeMillis();
+        handlerBroadcast.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                boolean siap = AccountRuntime.get().webViewSiap();
+                boolean habisWaktu =
+                        System.currentTimeMillis() - mulai > 30_000L;
+                if (!siap && !habisWaktu) {
+                    handlerBroadcast.postDelayed(this, 1000L);
+                    return;
+                }
+                kirimBroadcastSekarang();
+            }
+        }, 1000L);
+    }
+
+    private void kirimBroadcastSekarang() {
+        if (broadcastJobId == null || broadcastJobId.isEmpty()) {
+            finish();
+            return;
+        }
+        final BroadcastJob job = BroadcastJob.baca(
+                getApplicationContext().getFilesDir(), broadcastJobId);
+        if (job == null || job.cancelled) {
+            finish();
+            return;
+        }
+        AccountRuntime.get().kirimPesan(job.text,
+                new KirimOtomatis.Callback() {
+                    @Override
+                    public void hasil(boolean ok, String via, String alasan) {
+                        BroadcastJob segar = BroadcastJob.baca(
+                                getApplicationContext().getFilesDir(),
+                                broadcastJobId);
+                        if (segar != null && !segar.cancelled) {
+                            segar.tulisHasil(slot(), ok, via, alasan);
+                            segar.simpan(getApplicationContext().getFilesDir());
+                        }
+                        finish();
+                    }
+                });
     }
 
     @Override
@@ -230,6 +355,9 @@ public abstract class AccountActivity extends Activity implements AccountRuntime
             recreate();
             return;
         }
+        // Mode tersembunyi Broadcast: tidak ada pita bel / jajak berkala —
+        // activity ini hanya mengirim lalu finish() sendiri.
+        if (broadcastTersembunyi) return;
         cekBel();
         handlerBel.removeCallbacks(jajakBel);
         handlerBel.postDelayed(jajakBel, 5000L);

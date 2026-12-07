@@ -35,9 +35,13 @@ import java.net.URL;
  *                    ini murni penunjuk status versi, tidak menawarkan
  *                    unduh APK dan tidak mengunduh apa pun.
  *   2. Tampilan    — Mode gelap desktop (sidebar .mode/#darkSwitch):
- *                    pilihan Terang/Gelap, disimpan, berlaku ke semua
- *                    layar termasuk jendela akun (preferensi dibaca
- *                    ulang di tiap proses lewat berkas bersama).
+ *                    pilihan Terang/Gelap/Sistem (Task 18: Sistem
+ *                    mengikuti tema sistem perangkat), disimpan,
+ *                    berlaku ke semua layar termasuk jendela akun
+ *                    (preferensi dibaca ulang di tiap proses lewat
+ *                    berkas bersama). Panel ini juga memuat pemilih
+ *                    Wallpaper Beranda (Bawaan + 5 gradasi orisinal)
+ *                    dan saklar Tampilan kartu (Daftar/Grid).
  *   3. Bahasa      — ID/EN (desktop: panel Bahasa, kamus i18n-dict).
  *   4. Catatan Pembaruan — riwayat versi APK (CatatanRilis; aturan
  *                    desktop R23: hanya keberhasilan yang tampil).
@@ -58,6 +62,14 @@ import java.net.URL;
  * ada jalur sinkron otomatis VM → HP (VM tidak bisa dijangkau
  * perangkat; snapshot papan tidak boleh naik ke tempat publik) —
  * panel ini adalah padanan jujurnya di HP.
+ *
+ * Task 12 menambah panel Notifikasi (urutan sesudah Bahasa, sebelum
+ * Sumber Data Papan): saklar "Notifikasi pesan akun", default MATI
+ * (sama seperti Musenatix). Bila hidup, balasan selesai di akun yang
+ * jendelanya tidak dibuka memunculkan notifikasi sistem + chime;
+ * hanya akun login, cooldown 5 menit per slot. String panel ini
+ * ditulis inline ID/EN di sini (pola BroadcastActivity) — Bahasa.java
+ * tidak diubah task ini.
  */
 public class PengaturanActivity extends Activity {
 
@@ -147,6 +159,7 @@ public class PengaturanActivity extends Activity {
         isi.addView(panelPembaruan(), marginAtas(20));
         isi.addView(panelTampilan(), marginAtas(14));
         isi.addView(panelBahasa(), marginAtas(14));
+        isi.addView(panelNotifikasiPesan(), marginAtas(14));
         isi.addView(panelSumberPapan(), marginAtas(14));
         isi.addView(panelCatatan(), marginAtas(14));
         isi.addView(panelData(), marginAtas(14));
@@ -269,24 +282,41 @@ public class PengaturanActivity extends Activity {
         return p;
     }
 
+    /**
+     * Panel Tampilan (Task 18): tiga blok — Tema (Terang/Gelap/Sistem),
+     * Wallpaper Beranda (Bawaan + 5 gradasi orisinal), dan Tampilan
+     * kartu (Daftar/Grid). Tema disimpan lalu layar dibangun ulang
+     * (recreate, pola lama); wallpaper + tampilan kartu disimpan dan
+     * tandanya diperbarui di tempat (Beranda menerapkannya saat
+     * kembali tampil). String blok baru ditulis inline ID/EN di sini
+     * (pola panelNotifikasiPesan) — Bahasa.java di luar daftar file
+     * Step 5 brief tugas ini.
+     */
+    private TextView[] tandaWp = new TextView[6];
+
     private View panelTampilan() {
         LinearLayout p = panelBaru(Bahasa.t("tampilan"));
         p.addView(teks(Bahasa.t("temaIsi"), 12.5f, false, Tema.SUB), marginAtas(6));
 
+        // --- Tema: Terang / Gelap / Sistem ---
         LinearLayout baris = new LinearLayout(this);
         baris.setOrientation(LinearLayout.HORIZONTAL);
         baris.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label = teks(Bahasa.t("modeGelap"), 13.5f, true, Tema.TXT);
+        TextView label = teks(Bahasa.inggris() ? "Theme" : "Tema",
+                13.5f, true, Tema.TXT);
         baris.addView(label, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final TextView terang = Tema.tombolKecil(this, Bahasa.t("terang"));
         final TextView gelap = Tema.tombolKecil(this, Bahasa.t("gelap"));
-        aturPilihanTema(terang, gelap);
+        final TextView sistem = Tema.tombolKecil(this,
+                Bahasa.inggris() ? "System" : "Sistem");
+        tandaiSegmen3(temaAktif(terang, gelap, sistem), terang, gelap, sistem);
         terang.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (Preferensi.gelap) {
-                    Preferensi.aturGelap(PengaturanActivity.this, false);
+                if (!Preferensi.TEMA_TERANG.equals(Preferensi.tema)) {
+                    Preferensi.aturTema(PengaturanActivity.this,
+                            Preferensi.TEMA_TERANG);
                     recreate();
                 }
             }
@@ -294,8 +324,19 @@ public class PengaturanActivity extends Activity {
         gelap.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (!Preferensi.gelap) {
-                    Preferensi.aturGelap(PengaturanActivity.this, true);
+                if (!Preferensi.TEMA_GELAP.equals(Preferensi.tema)) {
+                    Preferensi.aturTema(PengaturanActivity.this,
+                            Preferensi.TEMA_GELAP);
+                    recreate();
+                }
+            }
+        });
+        sistem.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!Preferensi.TEMA_SISTEM.equals(Preferensi.tema)) {
+                    Preferensi.aturTema(PengaturanActivity.this,
+                            Preferensi.TEMA_SISTEM);
                     recreate();
                 }
             }
@@ -306,18 +347,160 @@ public class PengaturanActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         lpG.leftMargin = dp(8);
         baris.addView(gelap, lpG);
+        LinearLayout.LayoutParams lpS = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpS.leftMargin = dp(8);
+        baris.addView(sistem, lpS);
         p.addView(baris, marginAtas(12));
+
+        // --- Wallpaper Beranda: Bawaan + Gradasi 1..5 ---
+        TextView judulWp = teks(Bahasa.inggris()
+                        ? "Home wallpaper" : "Wallpaper Beranda",
+                13.5f, true, Tema.TXT);
+        p.addView(judulWp, marginAtas(16));
+        p.addView(teks(Bahasa.inggris()
+                        ? "Home page background. Gradients are built from "
+                                + "XML, no outside images. Cards stay solid "
+                                + "so text stays readable."
+                        : "Latar halaman Beranda. Gradasi dibuat dari XML, "
+                                + "tanpa gambar luar. Kartu tetap solid "
+                                + "supaya teks tetap terbaca.",
+                12.5f, false, Tema.SUB), marginAtas(4));
+        for (int i = 0; i <= Preferensi.WALLPAPER_MAKS; i++) {
+            p.addView(barisWallpaper(i), marginAtas(8));
+        }
+
+        // --- Tampilan kartu: Daftar / Grid ---
+        TextView judulTp = teks(Bahasa.inggris()
+                        ? "Card layout" : "Tampilan kartu",
+                13.5f, true, Tema.TXT);
+        p.addView(judulTp, marginAtas(16));
+        p.addView(teks(Bahasa.inggris()
+                        ? "How account cards are arranged on the Home page."
+                        : "Susunan kartu akun di halaman Beranda.",
+                12.5f, false, Tema.SUB), marginAtas(4));
+        LinearLayout barisTp = new LinearLayout(this);
+        barisTp.setOrientation(LinearLayout.HORIZONTAL);
+        barisTp.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView daftar = Tema.tombolKecil(this,
+                Bahasa.inggris() ? "List" : "Daftar");
+        final TextView grid = Tema.tombolKecil(this, "Grid");
+        tandaiSegmen(Preferensi.TAMPILAN_GRID.equals(Preferensi.tampilan)
+                        ? grid : daftar,
+                Preferensi.TAMPILAN_GRID.equals(Preferensi.tampilan)
+                        ? daftar : grid);
+        daftar.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!Preferensi.TAMPILAN_LIST.equals(Preferensi.tampilan)) {
+                    Preferensi.aturTampilan(PengaturanActivity.this,
+                            Preferensi.TAMPILAN_LIST);
+                    tandaiSegmen(daftar, grid);
+                }
+            }
+        });
+        grid.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!Preferensi.TAMPILAN_GRID.equals(Preferensi.tampilan)) {
+                    Preferensi.aturTampilan(PengaturanActivity.this,
+                            Preferensi.TAMPILAN_GRID);
+                    tandaiSegmen(grid, daftar);
+                }
+            }
+        });
+        barisTp.addView(daftar);
+        LinearLayout.LayoutParams lpGr = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpGr.leftMargin = dp(8);
+        barisTp.addView(grid, lpGr);
+        p.addView(barisTp, marginAtas(12));
         return p;
     }
 
-    /** Pilihan aktif ditandai latar --accent + teks putih (gaya segmen). */
-    private void aturPilihanTema(TextView terang, TextView gelap) {
-        TextView aktif = Preferensi.gelap ? gelap : terang;
-        TextView pasif = Preferensi.gelap ? terang : gelap;
+    /** Tombol tema yang sedang aktif (Terang/Gelap/Sistem). */
+    private TextView temaAktif(TextView terang, TextView gelap, TextView sistem) {
+        if (Preferensi.TEMA_GELAP.equals(Preferensi.tema)) return gelap;
+        if (Preferensi.TEMA_SISTEM.equals(Preferensi.tema)) return sistem;
+        return terang;
+    }
+
+    /** Pilihan segmen aktif ditandai latar aksen + teks putih (3 tombol). */
+    private void tandaiSegmen3(TextView aktif, TextView... lain) {
         aktif.setBackground(Tema.latarTombolUtama(this));
         aktif.setTextColor(0xFFFFFFFF);
-        pasif.setBackground(Tema.latarTombolKecil(this));
-        pasif.setTextColor(Tema.TXT);
+        for (TextView t : lain) {
+            if (t == aktif) continue;
+            t.setBackground(Tema.latarTombolKecil(this));
+            t.setTextColor(Tema.TXT);
+        }
+    }
+
+    /** Satu baris pilihan wallpaper: petak contoh + label + tanda ✓ aktif. */
+    private View barisWallpaper(final int n) {
+        LinearLayout baris = new LinearLayout(this);
+        baris.setOrientation(LinearLayout.HORIZONTAL);
+        baris.setGravity(Gravity.CENTER_VERTICAL);
+        baris.setClickable(true);
+        baris.setFocusable(true);
+        baris.setPadding(dp(4), dp(6), dp(4), dp(6));
+
+        baris.addView(petakWallpaper(n), new LinearLayout.LayoutParams(dp(28), dp(28)));
+
+        String labelWp = n == 0
+                ? (Bahasa.inggris() ? "Default" : "Bawaan")
+                : (Bahasa.inggris() ? "Gradient " + n : "Gradasi " + n);
+        TextView label = teks(labelWp, 13.5f, false, Tema.TXT);
+        LinearLayout.LayoutParams lpL = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpL.leftMargin = dp(11);
+        baris.addView(label, lpL);
+
+        TextView tanda = teks("", 16, true, Tema.ACCENT);
+        tandaWp[n] = tanda;
+        baris.addView(tanda);
+        tandaiWallpaper();
+
+        baris.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (Preferensi.wallpaper != n) {
+                    Preferensi.aturWallpaper(PengaturanActivity.this, n);
+                    tandaiWallpaper();
+                }
+            }
+        });
+        return baris;
+    }
+
+    /** Perbarui tanda ✓ di baris wallpaper sesuai pilihan aktif. */
+    private void tandaiWallpaper() {
+        for (int i = 0; i < tandaWp.length; i++) {
+            if (tandaWp[i] != null) {
+                tandaWp[i].setText(Preferensi.wallpaper == i ? "✓" : "");
+            }
+        }
+    }
+
+    /** Petak contoh wallpaper 28dp: gradasi XML / warna --bg, sudut 6dp. */
+    private View petakWallpaper(int n) {
+        View v = new View(this);
+        if (n == 0) {
+            v.setBackgroundColor(Tema.BG);
+        } else {
+            v.setBackgroundResource(Tema.wallpaperRes(n));
+        }
+        final int radius = dp(6);
+        v.setClipToOutline(true);
+        v.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        });
+        return v;
     }
 
     private View panelBahasa() {
@@ -365,6 +548,92 @@ public class PengaturanActivity extends Activity {
 
     private LinearLayout panelCatatanRef;
     private ScrollView gulirRef;
+
+    // ---------- Notifikasi pesan akun (Task 12) ----------
+
+    /**
+     * Panel Notifikasi — saklar "Notifikasi pesan akun", default MATI
+     * (sama seperti Musenatix). Bila hidup, balasan yang selesai di
+     * akun yang jendelanya sedang tidak dibuka memunculkan notifikasi
+     * sistem berisi cuplikan balasan, disertai bunyi chime. Hanya
+     * untuk akun yang sudah login; tiap slot dibatasi satu notifikasi
+     * per 5 menit. String inline ID/EN (pola BroadcastActivity);
+     * segmen Mati/Hidup mengikuti gaya segmen Terang/Gelap.
+     * Pilihan disimpan langsung (Preferensi.aturNotifikasiPesan) dan
+     * tampilan segmen diperbarui di tempat — tanpa recreate, karena
+     * tidak ada tema/bahasa yang berubah.
+     */
+    private View panelNotifikasiPesan() {
+        LinearLayout p = panelBaru(
+                Bahasa.inggris() ? "Notifications" : "Notifikasi");
+        p.addView(teks(Bahasa.inggris()
+                ? "When on, a finished reply in an account whose window "
+                        + "is not open shows a system notification with a "
+                        + "snippet of the reply, plus a chime sound. Only "
+                        + "for signed-in accounts; each slot is limited to "
+                        + "one notification per 5 minutes. Off by default "
+                        + "— turn it on only if you want to be told."
+                : "Bila hidup, balasan yang selesai di akun yang "
+                        + "jendelanya sedang tidak dibuka memunculkan "
+                        + "notifikasi sistem berisi cuplikan balasan, "
+                        + "disertai bunyi chime. Hanya untuk akun yang "
+                        + "sudah login; tiap slot dibatasi satu notifikasi "
+                        + "per 5 menit. Mati secara bawaan — hidupkan "
+                        + "hanya bila kamu mau diberitahu.",
+                12.5f, false, Tema.SUB), marginAtas(6));
+
+        LinearLayout baris = new LinearLayout(this);
+        baris.setOrientation(LinearLayout.HORIZONTAL);
+        baris.setGravity(Gravity.CENTER_VERTICAL);
+        TextView label = teks(Bahasa.inggris()
+                        ? "Account message notifications"
+                        : "Notifikasi pesan akun",
+                13.5f, true, Tema.TXT);
+        baris.addView(label, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView mati = Tema.tombolKecil(this,
+                Bahasa.inggris() ? "Off" : "Mati");
+        final TextView hidup = Tema.tombolKecil(this,
+                Bahasa.inggris() ? "On" : "Hidup");
+        tandaiSegmen(Preferensi.notifikasiPesan ? hidup : mati,
+                Preferensi.notifikasiPesan ? mati : hidup);
+        mati.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (Preferensi.notifikasiPesan) {
+                    Preferensi.aturNotifikasiPesan(
+                            PengaturanActivity.this, false);
+                    tandaiSegmen(mati, hidup);
+                }
+            }
+        });
+        hidup.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!Preferensi.notifikasiPesan) {
+                    Preferensi.aturNotifikasiPesan(
+                            PengaturanActivity.this, true);
+                    tandaiSegmen(hidup, mati);
+                }
+            }
+        });
+        baris.addView(mati);
+        LinearLayout.LayoutParams lpH = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpH.leftMargin = dp(8);
+        baris.addView(hidup, lpH);
+        p.addView(baris, marginAtas(12));
+        return p;
+    }
+
+    /** Pilihan segmen aktif ditandai latar aksen + teks putih. */
+    private void tandaiSegmen(TextView aktif, TextView pasif) {
+        aktif.setBackground(Tema.latarTombolUtama(this));
+        aktif.setTextColor(0xFFFFFFFF);
+        pasif.setBackground(Tema.latarTombolKecil(this));
+        pasif.setTextColor(Tema.TXT);
+    }
 
     private View panelCatatan() {
         LinearLayout p = panelBaru(Bahasa.t("catatanJudul"));

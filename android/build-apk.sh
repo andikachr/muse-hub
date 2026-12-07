@@ -9,8 +9,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION_CODE=7
-VERSION_NAME="1.6.0"
+VERSION_CODE=8
+VERSION_NAME="1.7.0"
 PACKAGE="id.gegevision.musehub"
 
 SDK="${ANDROID_SDK:-$HOME/workspace/tools/android-sdk}"

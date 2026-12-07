@@ -7,18 +7,25 @@ const { createReplyGuard } = require('./lib/reply-guard');
 const { SNAPSHOT_SCRIPT } = require('./lib/reply-inject');
 const { createReplyMonitor } = require('./lib/reply-monitor');
 const replyStats = require('./lib/reply-stats');
+const activityHistory = require('./lib/activity-history');
 const updater = require('./lib/updater');
 const badge = require('./lib/badge');
 const activityOrder = require('./lib/activity-order');
 const themeSource = require('./lib/theme-source');
 const pixelAvatar = require('./lib/pixel-avatar');
+const avatarScore = require('./lib/avatar-score');
 const tokenUsageLib = require('./lib/token-usage');
 const roomChat = require('./lib/room-chat');
 const roomSend = require('./lib/room-send');
 const roomThreadsLib = require('./lib/room-threads');
+const broadcastLib = require('./lib/broadcast');
+const wakeAllLib = require('./lib/wake-all');
+const warmCapLib = require('./lib/warm-cap');
 const accountMeta = require('./lib/account-meta');
 const hubDataLib = require('./lib/hub-data');
 const quotaWarn = require('./lib/quota-warn');
+const domUsageLib = require('./lib/dom-usage');
+const downloadLogLib = require('./lib/download-log');
 const i18n = require('./lib/i18n');
 
 const APP_VERSION = require('./package.json').version;
@@ -86,6 +93,12 @@ let activeId = 'home';
 let lastSessionId = null; // most recently opened account (for the "Sesi akun" nav)
 let darkMode = false;
 let lang = 'id'; // interface language (ui-prefs.json); 'id' is the default
+// Polish P2 (Task 17): wallpaper Beranda + tampilan daftar akun, juga di
+// ui-prefs.json. 'bawaan' = token --bg; 'gradasi-1'..'gradasi-4' = gradasi
+// CSS orisinal; 'kustom' = gambar pilihan user (wallpaperFile di userData).
+let wallpaper = 'bawaan';
+let tampilanDaftar = 'grid';
+let wallpaperFile = null; // nama berkas di userData, mis. 'wallpaper-kustom.jpg'
 let hubDataCustomPath = null; // v1.7: user-chosen hub-data.json location (ui-prefs.json); null = the default in userData
 let metaOverrides = {}; // v1.7: division label / accent overrides (account-meta.json in userData), keyed by lower-cased account name
 // Interaction holds for the activity re-sort (Ruling R12). Two SEPARATE
@@ -105,6 +118,17 @@ function todayStr() {
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
+// Label hari singkat untuk grafik aktivitas 7 hari, dari kamus i18n
+// sesuai bahasa tampilan saat ini (daySun..daySat). 'YYYY-MM-DD' yang
+// tidak valid dikembalikan apa adanya — jangan pernah menebak hari.
+const DAY_KEYS = ['daySun', 'dayMon', 'dayTue', 'dayWed', 'dayThu', 'dayFri', 'daySat'];
+function labelHari(dateStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || ''));
+  if (!m) return String(dateStr || '');
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(d.getTime())) return String(dateStr);
+  return i18n.translate(lang, DAY_KEYS[d.getDay()]);
+}
 function statsPath() {
   return path.join(app.getPath('userData'), 'stats.json');
 }
@@ -119,6 +143,13 @@ function loadStats() {
           repliesToday: Number.isFinite(e.repliesToday) ? e.repliesToday : 0,
           lastReplyAt: Number.isFinite(e.lastReplyAt) ? e.lastReplyAt : 0,
         };
+      }
+      // Riwayat balasan per hari (grafik 7 hari): hanya entri tanggal
+      // valid berisi angka yang dimuat; sisanya dibuang, bukan ditebak.
+      if (parsed.harian && typeof parsed.harian === 'object') {
+        for (const [d, n] of Object.entries(parsed.harian)) {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(n)) stats.harian[d] = n;
+        }
       }
     }
   } catch (_) { /* no stats yet */ }
@@ -140,6 +171,14 @@ let refreshAllPromise = null;
 function tokenCachePath() {
   return path.join(app.getPath('userData'), 'token-cache.json');
 }
+// Tangkapan mentah probe kuota cadangan (Task 9): teks /subscriptions
+// yang berhasil di-parse DOM-nya, cap 24000 karakter, satu berkas per
+// akun — padanan desktop dari `diagnostik/slot<N>.json` Android (Task 10
+// yang membaca format ini). Hanya ditulis bila parse DOM berhasil.
+function tokenDiagnosticsPath(id) {
+  const safe = String(id == null ? '' : id).replace(/[^A-Za-z0-9_-]/g, '_');
+  return path.join(app.getPath('userData'), 'token-diagnostics-' + safe + '.txt');
+}
 function loadTokenCache() {
   try {
     const parsed = JSON.parse(fs.readFileSync(tokenCachePath(), 'utf8'));
@@ -154,6 +193,9 @@ function loadTokenCache() {
               fetchedAt: Number.isFinite(e.fetchedAt) ? e.fetchedAt : 0,
               stale: e.stale === true,
               model: e.model,
+              // 'dom' = angka cadangan dari parse DOM panel Usage (Task 9);
+              // selain itu undefined = angka dari Server Action.
+              source: e.source === 'dom' ? 'dom' : undefined,
               warnedResetKey: typeof e.warnedResetKey === 'string' ? e.warnedResetKey : null,
             };
           }
@@ -206,8 +248,13 @@ async function tryTokenPost(ses, hash) {
 // (its SSR body may already carry the payload), otherwise scan its JS
 // chunks for the chunk that mentions the action's argument name and
 // try the hashes nearest to that anchor. The first candidate that
-// answers becomes the new persisted hash.
-async function rediscoverTokenModel(ses) {
+// answers becomes the new persisted hash. Last resort (Task 9): parse
+// the SAME /subscriptions text as a DOM Usage panel — the view is never
+// navigated to Settings for this; the fallback only reads the HTML this
+// function already fetched. A DOM model is marked `source: 'dom'` on
+// the returned object so the caller can store it on the cache entry
+// (never silently presented as a Server Action number).
+async function rediscoverTokenModel(ses, accountId) {
   try {
     const res = await fetchWithTimeout(ses, 'https://muse.ai/subscriptions', {}, 10000);
     if (!res || res.status !== 200) return null;
@@ -236,6 +283,19 @@ async function rediscoverTokenModel(ses) {
         tokenCache.actionHash = hash;
         return model;
       }
+    }
+    // Cadangan terakhir: panel Usage dari teks /subscriptions yang sama.
+    // parseDomUsage mengembalikan null (bukan model salah) bila penanda
+    // tidak ditemukan — halaman Settings yang sudah berubah tidak boleh
+    // menghasilkan angka karangan.
+    const domModel = domUsageLib.parseDomUsage(text);
+    if (domModel) {
+      domModel.fetchedAt = Date.now();
+      domModel.source = 'dom';
+      if (accountId != null) {
+        try { fs.writeFileSync(tokenDiagnosticsPath(accountId), text.slice(0, 24000)); } catch (_) {}
+      }
+      return domModel;
     }
   } catch (_) { /* fall through: caller marks the old entry stale */ }
   return null;
@@ -276,13 +336,20 @@ async function refreshAccountToken(id) {
   try {
     const ses = session.fromPartition('persist:muse-' + id);
     let model = await tryTokenPost(ses, tokenCache.actionHash);
-    if (!model) model = await rediscoverTokenModel(ses);
+    if (!model) model = await rediscoverTokenModel(ses, id);
     if (model) {
       const prev = tokenCache.accounts[id];
+      // Sumber angka tinggal di ENTRI cache, bukan di dalam model —
+      // model yang tersimpan tetap berbentuk toDisplayModel. 'dom'
+      // hanya bila model ini memang datang dari parse DOM (Task 9);
+      // model Server Action tidak pernah membawa source.
+      const source = model.source === 'dom' ? 'dom' : undefined;
+      if (model.source) delete model.source;
       tokenCache.accounts[id] = {
         fetchedAt: model.fetchedAt,
         stale: false,
         model,
+        source,
         warnedResetKey: prev && typeof prev.warnedResetKey === 'string' ? prev.warnedResetKey : null,
       };
     } else if (tokenCache.accounts[id]) {
@@ -323,6 +390,74 @@ function statsTotals() {
   return replyStats.totals(stats, accounts);
 }
 
+const WALLPAPERS = ['bawaan', 'gradasi-1', 'gradasi-2', 'gradasi-3', 'gradasi-4', 'kustom'];
+const WALLPAPER_EXTS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'];
+function wallpaperIsValid(v) {
+  return WALLPAPERS.includes(v) ? v : 'bawaan';
+}
+function wallpaperFilePath() {
+  if (!wallpaperFile) return null;
+  // Nama berkas hanya dari pilihan yang pernah disimpan di sini — tidak
+  // pernah dari input luar — jadi tidak ada path traversal.
+  const name = String(wallpaperFile).replace(/[^A-Za-z0-9._-]/g, '');
+  if (!name || !WALLPAPER_EXTS.includes(path.extname(name).toLowerCase())) return null;
+  const p = path.join(app.getPath('userData'), name);
+  try { return fs.existsSync(p) ? p : null; } catch (_) { return null; }
+}
+function wallpaperUrlFor() {
+  if (wallpaper !== 'kustom') return null;
+  const p = wallpaperFilePath();
+  return p ? pathToFileURL(p).href : null;
+}
+function setWallpaper(next) {
+  wallpaper = wallpaperIsValid(next);
+  savePrefs();
+  sendState();
+  return wallpaper;
+}
+function setTampilanDaftar(next) {
+  tampilanDaftar = next === 'list' ? 'list' : 'grid';
+  savePrefs();
+  sendState();
+  return tampilanDaftar;
+}
+async function pickWallpaper() {
+  const res = await dialog.showOpenDialog(win, {
+    title: i18n.translate(lang, 'dlgPickWallpaper'),
+    properties: ['openFile'],
+    filters: [{ name: i18n.translate(lang, 'dlgImages'), extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }],
+  });
+  if (res.canceled || !res.filePaths || !res.filePaths[0]) return { ok: false, reason: 'cancelled' };
+  const srcPath = res.filePaths[0];
+  const ext = path.extname(srcPath).toLowerCase();
+  if (!WALLPAPER_EXTS.includes(ext)) return { ok: false, reason: 'bad-type' };
+  const destName = 'wallpaper-kustom' + ext;
+  try {
+    // Gambar disalin ke userData (bukan path asli user) — persis pola
+    // avatar: berkas asli boleh dipindah/dihapus tanpa merusak tampilan.
+    const old = wallpaperFilePath();
+    if (old && path.basename(old) !== destName) {
+      try { fs.unlinkSync(old); } catch (_) {}
+    }
+    fs.copyFileSync(srcPath, path.join(app.getPath('userData'), destName));
+  } catch (_) { return { ok: false, reason: 'error' }; }
+  wallpaperFile = destName;
+  wallpaper = 'kustom';
+  savePrefs();
+  sendState();
+  return { ok: true };
+}
+function clearWallpaper() {
+  const p = wallpaperFilePath();
+  if (p) {
+    try { fs.unlinkSync(p); } catch (_) {}
+  }
+  wallpaperFile = null;
+  wallpaper = 'bawaan';
+  savePrefs();
+  sendState();
+  return { ok: true };
+}
 function prefsPath() {
   return path.join(app.getPath('userData'), 'ui-prefs.json');
 }
@@ -332,6 +467,10 @@ function loadPrefs() {
     if (parsed && typeof parsed === 'object') {
       darkMode = parsed.darkMode === true;
       lang = i18n.normalizeLang(parsed.lang);
+      wallpaper = wallpaperIsValid(parsed.wallpaper);
+      tampilanDaftar = parsed.tampilanDaftar === 'list' ? 'list' : 'grid';
+      wallpaperFile = typeof parsed.wallpaperFile === 'string' && parsed.wallpaperFile.trim()
+        ? parsed.wallpaperFile.trim() : null;
       hubDataCustomPath = typeof parsed.hubDataPath === 'string' && parsed.hubDataPath.trim()
         ? parsed.hubDataPath : null;
     }
@@ -343,7 +482,7 @@ function loadPrefs() {
 }
 function savePrefs() {
   try {
-    fs.writeFileSync(prefsPath(), JSON.stringify({ darkMode, lang, hubDataPath: hubDataCustomPath }, null, 2));
+    fs.writeFileSync(prefsPath(), JSON.stringify({ darkMode, lang, hubDataPath: hubDataCustomPath, wallpaper, tampilanDaftar, wallpaperFile }, null, 2));
   } catch (_) {}
 }
 // v1.7: division label / accent overrides live in their own file in
@@ -360,6 +499,23 @@ function loadMetaOverrides() {
 }
 function saveMetaOverrides() {
   try { fs.writeFileSync(metaOverridesPath(), JSON.stringify(metaOverrides, null, 2)); } catch (_) {}
+}
+// Log unduhan (Task 13, ATM Musenatix): hasil akhir unduhan tiap akun,
+// tersimpan di download-log.json di userData (cap 200, terlama dibuang).
+// Entri hanya dibuat saat event 'done' DownloadItem — state 'mengunduh'
+// tidak disimpan. Dipasang sekali per sesi di createView.
+let downloadLog = [];
+const downloadWatchSessions = new Set();
+function downloadLogPath() {
+  return path.join(app.getPath('userData'), 'download-log.json');
+}
+function loadDownloadLog() {
+  try {
+    downloadLog = downloadLogLib.parseLogUnduhan(fs.readFileSync(downloadLogPath(), 'utf8'));
+  } catch (_) { downloadLog = []; }
+}
+function saveDownloadLog() {
+  try { fs.writeFileSync(downloadLogPath(), JSON.stringify(downloadLog, null, 2)); } catch (_) {}
 }
 // The dark-mode toggle drives nativeTheme.themeSource, which is what
 // Chromium reports to web content for `prefers-color-scheme`. Accounts on
@@ -404,9 +560,13 @@ function loadAccounts() {
         name: String(a.name || 'Muse Akun ' + (i + 1)),
         color: PALETTE.some(p => p.key === a.color) ? a.color : PALETTE[i % PALETTE.length].key,
         avatar: a.avatar || null,
+        // Avatar hasil scrape (Task 17): URL di muse.ai, bukan berkas.
+        // Hanya http(s) yang dimuat; URL lain dari berkas lama dibuang.
+        avatarRemote: typeof a.avatarRemote === 'string' && /^https?:\/\//i.test(a.avatarRemote) ? a.avatarRemote : null,
         lastOpenedAt: Number.isFinite(a.lastOpenedAt) ? a.lastOpenedAt : null,
         lastActivityAt: Number.isFinite(a.lastActivityAt) ? a.lastActivityAt : null,
         muted: a.muted === true,
+        pantauBalasan: a.pantauBalasan !== false,
       }));
       // Restore the activity order persisted in the timestamps
       // (Owner decision 3 Dec 19:04 — see lib/activity-order.js).
@@ -414,7 +574,7 @@ function loadAccounts() {
       return;
     }
   } catch (_) { /* fall through to default */ }
-  accounts = [{ id: 'akun-' + Date.now(), name: 'Muse Akun 1', color: 'blue', avatar: null, lastOpenedAt: null, lastActivityAt: null, muted: false }];
+  accounts = [{ id: 'akun-' + Date.now(), name: 'Muse Akun 1', color: 'blue', avatar: null, avatarRemote: null, lastOpenedAt: null, lastActivityAt: null, muted: false, pantauBalasan: true }];
 }
 function saveAccounts() {
   try { fs.writeFileSync(storePath(), JSON.stringify(accounts, null, 2)); } catch (_) {}
@@ -453,8 +613,13 @@ function publicState() {
       // Default face: the pixel wordmark (v1.5.2), pre-rendered here like
       // the taskbar badge SVG. Accounts with a custom photo keep it —
       // avatarUrl wins in the shell and no SVG is computed for them.
+      // Foto lokal (pilih gambar) menang atas URL hasil scrape; keduanya
+      // menggantikan pixel-avatar (Task 17).
       const initials = pixelAvatar.initialsOf(a.name);
       const meta = accountMeta.metaFor(a, metaOverrides);
+      const avatarUrl = a.avatar
+        ? pathToFileURL(path.join(avatarsDir(), a.avatar)).href
+        : (a.avatarRemote || null);
       return {
         id: a.id,
         name: a.name,
@@ -462,19 +627,20 @@ function publicState() {
         accent: meta.accent,
         metaCustom: Boolean(metaOverrides[String(a.name || '').trim().toLowerCase()]),
         color: col,
-        avatarUrl: a.avatar ? pathToFileURL(path.join(avatarsDir(), a.avatar)).href : null,
-        avatarSvg: a.avatar ? null : pixelAvatar.avatarSvg({ initials, c1: col.c1, c2: col.c2 }),
-        avatarSvgSm: a.avatar ? null : pixelAvatar.avatarSvg({ initials, c1: col.c1, c2: col.c2, small: true }),
+        avatarUrl,
+        avatarSvg: avatarUrl ? null : pixelAvatar.avatarSvg({ initials, c1: col.c1, c2: col.c2 }),
+        avatarSvgSm: avatarUrl ? null : pixelAvatar.avatarSvg({ initials, c1: col.c1, c2: col.c2, small: true }),
         lastOpenedAt: a.lastOpenedAt || null,
         lastActivityAt: a.lastActivityAt || null,
         muted: a.muted === true,
+        pantauBalasan: a.pantauBalasan !== false,
         unread: entry.unread,
         repliesToday: entry.repliesToday,
         lastReplyAt: entry.lastReplyAt || null,
         needsLogin: needsLogin(lastUrls.get(a.id)),
         url: lastUrls.get(a.id) || null,
         tokenUsage: tokenCache.accounts[a.id]
-          ? { ...tokenCache.accounts[a.id].model, stale: tokenCache.accounts[a.id].stale }
+          ? { ...tokenCache.accounts[a.id].model, stale: tokenCache.accounts[a.id].stale, source: tokenCache.accounts[a.id].source }
           : null,
       };
     }),
@@ -482,11 +648,19 @@ function publicState() {
     lastSessionId,
     darkMode,
     lang,
+    wallpaper,
+    tampilanDaftar,
+    wallpaperUrl: wallpaperUrlFor(),
+    wallpaperCustom: Boolean(wallpaperFilePath()),
     stats: {
       accountCount: accounts.length,
       needsLoginCount: accounts.filter(a => needsLogin(lastUrls.get(a.id))).length,
       repliesToday: t.repliesToday,
       unreadTotal: t.unreadAll,
+      // 7 batang balasan per hari, berakhir hari ini (label hari dari
+      // kamus i18n sesuai bahasa tampilan). Dihitung di sini supaya
+      // shell tinggal menggambar — tanpa logika tanggal di renderer.
+      activity7: activityHistory.tujuhBatang(stats.harian || {}, todayStr(), labelHari),
     },
     badgeSvg: badge.badgeSvg(t.unreadTotal),
     hubSource: { path: hubDataPath(), isDefault: !hubDataCustomPath },
@@ -504,6 +678,17 @@ function publicState() {
       members: roomMembersState(),
       sending: roomProgress,
     },
+    broadcast: {
+      sending: broadcastProgress,
+      last: broadcastLastRun,
+      history: broadcastHistory.slice(-5),
+    },
+    wakeAll: {
+      lastAt: wakeLastAt,
+      ...wakeAllLib.bolehBangunkan(wakeLastAt, Date.now()),
+      last: wakeLastRun,
+    },
+    downloads: downloadLog.slice(-200),
   };
 }
 function refreshBadge() {
@@ -560,6 +745,20 @@ function layout() {
 // label — the old <main>/assistant-role heuristics read an empty page),
 // and createView disables background throttling so a hidden view's DOM
 // keeps advancing instead of freezing mid-reply.
+// Saklar pengawas balasan per akun (ATM Musenatix Task 11): akun yang
+// pantauBalasan-nya false tidak dipantau — poller tetap mengambil
+// snapshot-nya (tangkapan room/relay butuh itu), tapi cabang pengawas
+// (replyGuard + handleReplyFinished: statistik, urutan aktivitas,
+// notifikasi) dilewati. Default true: akun lama tanpa flag tetap dipantau.
+function pantauAktif(acct) {
+  return !acct || acct.pantauBalasan !== false;
+}
+// Snapshot yang sedang dieksekusi (id -> timestamp mulai). pruneWarmViews
+// tidak menghancurkan view yang snapshot-nya sedang berjalan di putaran
+// poll yang sama; entri yang lebih tua dari batas dianggap basi (janji
+// snapshot yang tidak pernah selesai) dan dibuang di prune.
+const snapshotInFlight = new Map();
+const SNAPSHOT_INFLIGHT_MAX_MS = 10000;
 const REPLY_POLL_MS = 1500;
 function pollReplies() {
   // Room sends that never see a finish (page closed, reply interrupted)
@@ -575,6 +774,7 @@ function pollReplies() {
     if (!wc || wc.isDestroyed()) continue;
     const url = wc.getURL();
     if (!url || !url.startsWith(HOME_ORIGIN)) continue;
+    snapshotInFlight.set(id, Date.now());
     wc.executeJavaScript(SNAPSHOT_SCRIPT).then((snap) => {
       if (!snap || typeof snap !== 'object') return;
       // Room "sedang menjawab" indicator: the composer's exact Stop
@@ -594,9 +794,15 @@ function pollReplies() {
       // this app sent that message, so this runs independent of the
       // anti-forgery guard below (which gates stats and toasts).
       if (roomPending.has(id)) captureRoomReply(id, truncateSnippet(hit.snippet));
+      // Saklar pengawas (Task 11): akun yang pantauBalasan-nya mati
+      // tidak masuk cabang pengawas (statistik, urutan aktivitas,
+      // notifikasi). Snapshot + tangkapan room di atas tetap jalan —
+      // relay bukan urusan saklar ini.
+      if (!pantauAktif(accounts.find(a => a.id === id))) return;
       if (!replyGuard.accept(id, wc.getURL(), HOME_ORIGIN, Date.now())) return;
       handleReplyFinished(id, truncateSnippet(hit.snippet));
-    }).catch(() => { /* page mid-navigation: skip this round */ });
+    }).catch(() => { /* page mid-navigation: skip this round */ })
+      .finally(() => { snapshotInFlight.delete(id); });
   }
 }
 // Activity ordering (Owner decision 3 Dec 19:04): a finished reply bumps
@@ -688,6 +894,25 @@ let roomUnread = 0;
 const roomAnswering = new Set();
 let roomProgress = null;
 let roomCancelRequested = false;
+// Broadcast (ATM Musenatix Task 2): riwayat ringkas (maks 50 run
+// terakhir, broadcast-history.json), progres live, bendera batal
+// kooperatif, penjaga satu-run-dalam-satu-waktu, dan run terakhir
+// (buat daftar hasil di dialog). Polanya sama dengan roomProgress /
+// roomCancelRequested di atas — hanya saja Broadcast TIDAK memakai
+// roomThreads dan tidak menunggu balasan.
+let broadcastHistory = [];
+let broadcastProgress = null;
+let broadcastCancelRequested = false;
+let broadcastInFlight = false;
+let broadcastLastRun = null;
+let broadcastSeq = 0;
+// Bangunkan Semua (ATM Musenatix Task 5): kapan terakhir minimal satu
+// notifikasi terkirim (ms epoch, wake-all.json di userData) + hasil
+// bangun terakhir (buat keterangan di tombol Beranda). lastAt HANYA
+// ditulis bila minimal satu notifikasi terkirim — percobaan yang tidak
+// mengirim apa-apa tidak memulai cooldown.
+let wakeLastAt = null;
+let wakeLastRun = null;
 const ROOM_PENDING_MAX_MS = 10 * 60 * 1000;
 let roomSeq = 0;
 function roomEntryId(prefix) {
@@ -706,6 +931,96 @@ function loadRoomHistory() {
 }
 function saveRoomHistory() {
   try { fs.writeFileSync(roomHistoryPath(), JSON.stringify(roomHistory, null, 2)); } catch (_) {}
+}
+// ---------- Riwayat Broadcast (Task 2) ----------
+// broadcast-history.json menyimpan entri ringkas (bentuk Task 1:
+// broadcastHistoryEntry) dari 50 run terakhir saja.
+function broadcastHistoryPath() {
+  return path.join(app.getPath('userData'), 'broadcast-history.json');
+}
+function loadBroadcastHistory() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(broadcastHistoryPath(), 'utf8'));
+    broadcastHistory = Array.isArray(parsed)
+      ? parsed.filter(e => e && typeof e === 'object').slice(-50)
+      : [];
+  } catch (_) {
+    broadcastHistory = [];
+  }
+}
+function saveBroadcastHistory() {
+  try { fs.writeFileSync(broadcastHistoryPath(), JSON.stringify(broadcastHistory, null, 2)); } catch (_) {}
+}
+// ---------- Bangunkan Semua (ATM Musenatix Task 5) ----------
+// wake-all.json menyimpan { lastAt } saja — kapan terakhir minimal
+// satu notifikasi terkirim. Berkas korup / belum ada = belum pernah.
+function wakeAllPath() {
+  return path.join(app.getPath('userData'), 'wake-all.json');
+}
+function loadWakeAll() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(wakeAllPath(), 'utf8'));
+    wakeLastAt = parsed && Number.isFinite(Number(parsed.lastAt)) ? Number(parsed.lastAt) : null;
+  } catch (_) {
+    wakeLastAt = null;
+  }
+}
+function saveWakeAll() {
+  try { fs.writeFileSync(wakeAllPath(), JSON.stringify({ lastAt: wakeLastAt }, null, 2)); } catch (_) {}
+}
+// Satu notifikasi sistem per akun yang sedang login, kliknya membuka
+// tepat akun itu (pola handleReplyFinished: pulihkan/fokuskan jendela
+// lalu switchTo). Akun yang dimute dilewati dan dicatat dengan alasan
+// 'muted' (konsisten dengan Broadcast dan handleReplyFinished);
+// akun yang URL-nya halaman login, dan akun yang belum pernah dibuka
+// (belum ada URL tercatat), dilewati dan dicatat di hasil — tidak
+// pernah dilaporkan terkirim. Tanpa suara kustom (bunyi sistem).
+// Cooldown 5 menit ditegakkan di sini: selama belum boleh, tidak ada
+// notifikasi yang dikirim dan lastAt tidak berubah.
+function bangunkanSemua() {
+  const now = Date.now();
+  const cek = wakeAllLib.bolehBangunkan(wakeLastAt, now);
+  if (!cek.boleh) {
+    const res = { terkirim: [], dilewati: accounts.map(a => a.id), alasan: 'cooldown', sisaMs: cek.sisaMs };
+    wakeLastRun = { ...res, ts: now };
+    sendState();
+    return res;
+  }
+  const terkirim = [];
+  const dilewati = [];
+  const alasanPerAkun = {};
+  for (const acct of accounts) {
+    const url = lastUrls.get(acct.id);
+    const alasanLewat = wakeAllLib.alasanLewatiBangunkan(acct, url, needsLogin);
+    if (alasanLewat) { dilewati.push(acct.id); alasanPerAkun[acct.id] = alasanLewat; continue; }
+    if (!Notification.isSupported()) { dilewati.push(acct.id); alasanPerAkun[acct.id] = 'tanpa-notifikasi'; continue; }
+    const notif = new Notification({
+      title: acct.name,
+      body: i18n.translate(lang, 'bangunkanBody'),
+      silent: false,
+    });
+    notif.on('click', () => {
+      if (win && !win.isDestroyed()) {
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+      }
+      switchTo(acct.id);
+    });
+    notif.show();
+    terkirim.push(acct.id);
+  }
+  let alasan = null;
+  if (terkirim.length === 0) {
+    alasan = 'tidak-ada-akun-login';
+  } else {
+    wakeLastAt = now;
+    saveWakeAll();
+  }
+  const res = { terkirim, dilewati, alasan, sisaMs: 0 };
+  wakeLastRun = { ...res, dilewati: dilewati.map(id => ({ id, reason: alasanPerAkun[id] || null })), ts: now };
+  sendState();
+  return res;
 }
 // ---------- Dedicated room conversations (v1.6.3) ----------
 // Room sends never land in whatever working chat an account happens
@@ -1172,6 +1487,7 @@ async function roomSendMessage(text, selected) {
     roomSendInFlight = false;
     roomProgress = null;
     sendState();
+    pruneWarmViews(); // warm-cap 3: fan-out room selesai, dinginkan yang terlama
   }
 }
 // Relay fan-out (v1.6.1): forward one account's captured reply to the
@@ -1229,6 +1545,134 @@ async function roomRelayFanout({ fromId, fromName, text, plan, inReplyTo }) {
     roomSendInFlight = false;
     roomProgress = null;
     sendState();
+    pruneWarmViews(); // warm-cap 3: fan-out relay selesai, dinginkan yang terlama
+  }
+}
+// ---------- Broadcast ke semua akun (ATM Musenatix Task 2) ----------
+// Kirim Broadcast ke satu akun. Resolves { ok: true, via } atau
+// { ok: false, reason } dengan alasan persis login | no-composer |
+// busy | not-sent | prev-pending. Cermin roomSendToAccount KECUALI:
+// view parked dinavigasi ke HOME (https://muse.ai/, chat baru),
+// BUKAN ke thread room — jalur ini TIDAK PERNAH menyentuh
+// roomThreads / room-threads.json, tidak mencatat roomPending (tidak
+// ada balasan yang ditunggu), dan tidak mengambil baseline feed.
+async function broadcastToAccount(acct, text) {
+  const id = acct.id;
+  // Balasan room yang masih ditunggu di akun ini: kirim Broadcast
+  // sekarang akan mengacaukan atribusi balasan itu, jadi tolak jujur.
+  if (roomPending.has(id)) return { ok: false, reason: 'prev-pending' };
+  let view = views.get(id);
+  if (!view) {
+    view = createView(acct); // loads parked in the background (see layout())
+    await waitViewLoaded(view, 20000);
+  }
+  const wc = view.webContents;
+  // Chat baru: mulai dari home. Bila view sudah di home, jangan
+  // navigasi ulang (navigasi ulang membuang composer yang sudah
+  // termaterialisasi).
+  if (!broadcastLib.isBroadcastStartUrl(wc.getURL() || '', HOME_URL)) {
+    wc.loadURL(HOME_URL);
+    await waitViewLoaded(view, 20000);
+  }
+  // Bangunkan composer home bila halaman ini bukan halaman login
+  // (akun yang belum login langsung ketahuan di probe loop di bawah).
+  if (!needsLogin(wc.getURL() || '')) await materializeHomeComposer(view);
+  // Tunggu composer NYATA + idle, pola roomSendToAccount: probe
+  // ≤30 dtk; login bila URL login, busy bila composer ada tapi tidak
+  // idle, no-composer bila composer tidak ada.
+  let probe = null;
+  const deadline = Date.now() + 30000;
+  for (;;) {
+    const url = wc.getURL();
+    if (url && needsLogin(url)) return { ok: false, reason: 'login' };
+    probe = await execInView(view, roomSend.buildComposerProbeScript());
+    const snap = await execInView(view, SNAPSHOT_SCRIPT);
+    const idle = !snap || snap.stopPresent !== true;
+    if (probe && probe.hasComposer && probe.composerVisible && idle) break;
+    if (Date.now() > deadline) {
+      return { ok: false, reason: probe && probe.hasComposer ? 'busy' : 'no-composer' };
+    }
+    await sleepMs(700);
+  }
+  const res = await execInView(view, roomSend.buildSendScript(text));
+  if (!res || res.ok !== true) {
+    return { ok: false, reason: res && res.reason === 'no-composer' ? 'no-composer' : 'not-sent' };
+  }
+  return { ok: true, via: res.via || 'button' };
+}
+// Tampilan satu run buat renderer: ringkasan + nama akun per target.
+function broadcastRunView(run) {
+  const summary = broadcastLib.summarizeBroadcastRun(run);
+  return {
+    id: run.id,
+    ts: run.createdAt,
+    text: run.text,
+    total: summary.total,
+    ok: summary.ok,
+    gagal: summary.gagal,
+    perAkun: summary.perAkun.map(p => ({
+      id: p.id,
+      name: (accounts.find(a => a.id === p.id) || {}).name || p.id,
+      status: p.status,
+      reason: p.reason,
+      via: p.via,
+    })),
+  };
+}
+// Satu Broadcast dalam satu waktu, process-wide. Sekuensial per
+// target (satu akun dalam satu waktu, seperti roomSendMessage),
+// hormati bendera batal (sisa target dicatat 'dibatalkan'), tulis
+// broadcast-history.json (50 run terakhir), kirim state ke renderer
+// tiap hasil supaya dialog menampilkan progres + hasil per akun.
+async function jalankanBroadcast(text, selectedIds) {
+  const clean = String(text == null ? '' : text).trim();
+  if (!clean) return { ok: false, reason: 'empty' };
+  if (broadcastInFlight) return { ok: false, reason: 'busy' };
+  const targetIds = broadcastLib.selectBroadcastTargets(accounts, selectedIds);
+  if (!targetIds.length) return { ok: false, reason: 'no-targets' };
+  broadcastInFlight = true;
+  try {
+    broadcastSeq += 1;
+    const run = broadcastLib.newBroadcastRun(
+      'bc-' + Date.now().toString(36) + '-' + broadcastSeq, clean, targetIds);
+    broadcastCancelRequested = false;
+    broadcastProgress = { done: 0, total: targetIds.length };
+    broadcastLastRun = broadcastRunView(run);
+    sendState();
+    for (let i = 0; i < targetIds.length; i++) {
+      const tid = targetIds[i];
+      if (broadcastCancelRequested) {
+        // Sisa target dicatat 'dibatalkan' — jujur, bukan hilang.
+        for (let j = i; j < targetIds.length; j++) {
+          broadcastLib.recordBroadcastResult(run, targetIds[j], { ok: false, reason: 'dibatalkan' });
+        }
+        broadcastProgress = { done: i, total: targetIds.length };
+        broadcastLastRun = broadcastRunView(run);
+        sendState();
+        break;
+      }
+      const acct = accounts.find(a => a.id === tid);
+      let res;
+      try {
+        res = acct ? await broadcastToAccount(acct, clean) : { ok: false, reason: 'not-sent' };
+      } catch (_) {
+        res = { ok: false, reason: 'not-sent' };
+      }
+      broadcastLib.recordBroadcastResult(run, tid, res);
+      broadcastProgress = { done: i + 1, total: targetIds.length };
+      broadcastLastRun = broadcastRunView(run);
+      sendState();
+    }
+    broadcastHistory = broadcastHistory
+      .concat([broadcastLib.broadcastHistoryEntry(run)]).slice(-50);
+    saveBroadcastHistory();
+    broadcastLastRun = broadcastRunView(run);
+    return { ok: true, id: run.id, summary: broadcastLib.summarizeBroadcastRun(run) };
+  } finally {
+    broadcastInFlight = false;
+    broadcastProgress = null;
+    sendState();
+    pruneWarmViews(); // warm-cap 3: fan-out Broadcast selesai, dinginkan yang terlama
   }
 }
 
@@ -1253,9 +1697,10 @@ function injectViewCss(view) {
 }
 
 function createView(acct) {
+  const ses = session.fromPartition('persist:muse-' + acct.id);
   const view = new WebContentsView({
     webPreferences: {
-      session: session.fromPartition('persist:muse-' + acct.id),
+      session: ses,
       contextIsolation: true,
       sandbox: true,
       // Reply detection reads the page's DOM, and Chromium freezes most
@@ -1273,6 +1718,38 @@ function createView(acct) {
     },
   });
   view.webContents.on('before-input-event', handleKeys);
+  // Log unduhan (Task 13): sekali per sesi — createView bisa dipanggil
+  // ulang saat warm-cap menghancurkan lalu membuat ulang view, tapi
+  // sesinya sama (partisi persist:muse-<id>), jadi tanpa guard ini
+  // listener menumpuk dan satu unduhan tercatat berkali-kali.
+  // Hanya hasil akhir yang disimpan ('done' -> selesai/gagal/dibatalkan);
+  // perilaku unduhannya sendiri tidak diubah: dialog simpan bawaan
+  // Chromium tetap muncul, tidak ada setSavePath di sini.
+  // BATAS blob: (diuji 7 Des 2026, Electron 33.4.11, halaman lokal):
+  // unduhan blob: yang dipicu klik anchor oleh JS halaman TERTANGKAP
+  // oleh will-download — lihat lib/download-log.js + laporan Task 13.
+  if (!downloadWatchSessions.has(acct.id)) {
+    downloadWatchSessions.add(acct.id);
+    ses.on('will-download', (_event, item) => {
+      const id = 'dl-' + Date.now().toString(36) + '-'
+        + Math.random().toString(36).slice(2, 8);
+      item.once('done', (_e, doneState) => {
+        downloadLog = downloadLogLib.tambahUnduhan(downloadLog,
+          downloadLogLib.buatEntriUnduhan({
+            id,
+            accountId: acct.id,
+            filename: item.getFilename(),
+            url: item.getURL(),
+            doneState,
+            bytesReceived: item.getReceivedBytes(),
+            totalBytes: item.getTotalBytes(),
+            ts: Date.now(),
+          }));
+        saveDownloadLog();
+        sendState();
+      });
+    });
+  }
   view.webContents.setWindowOpenHandler(({ url }) => {
     view.webContents.loadURL(url); // keep popups (e.g. sign-in) inside the same tab
     return { action: 'deny' };
@@ -1302,6 +1779,56 @@ function createView(acct) {
   layout();
   return view;
 }
+// Warm-cap 3 (ATM Musenatix Task 7): dingin-kan view yang paling lama
+// tidak aktif sampai yang hangat tinggal WARM_CAP = 3 — sama seperti
+// Musenatix. Korban dipilih murni di lib/warm-cap.js (MRU via
+// acct.lastActivityAt); akun aktif dan akun dengan kirim room tertunda
+// (roomPending) TIDAK PERNAH jadi korban.
+//
+// Penghancuran view mengikuti jalur hapus view yang ada di
+// removeAccount — lepas view dari window + hancurkan webContents +
+// views.delete(id) + replyMonitor.forget(id) — KECUALI tanpa
+// menghapus data sesi dan tanpa menghapus akun: sesi (partisi
+// persist:muse-<id>) TETAP, jadi cookie/login awet; view dibuat ulang
+// malas saat dibutuhkan (createView sudah malas, dipanggil switchTo).
+// View yang sedang dipolling balasan aman: pollReplies melewati
+// webContents yang sudah hancur (wc.isDestroyed()) dan mengabaikan
+// executeJavaScript yang gagal di tengah jalan.
+// Bila pengecualian (aktif + pending) membuat hangat tetap di atas
+// cap, biarkan di atas cap dan catat di log — jangan menghancurkan
+// kirim yang sedang berjalan.
+function pruneWarmViews() {
+  if (!win || win.isDestroyed()) return [];
+  // Guard Task 11: view yang snapshot-nya sedang dieksekusi di putaran
+  // poll yang sama tidak boleh jadi korban — korbannya dilewati putaran
+  // prune ini, bukan dihancurkan di tengah executeJavaScript. Entri
+  // basi (janji snapshot yang tidak pernah selesai) dibuang supaya
+  // prune tidak macet selamanya.
+  const now = Date.now();
+  for (const [id, ts] of snapshotInFlight) {
+    if (now - ts > SNAPSHOT_INFLIGHT_MAX_MS) snapshotInFlight.delete(id);
+  }
+  const warmAccounts = accounts.filter(a => views.has(a.id));
+  const victims = warmCapLib.pilihKorbanWarm(
+    warmAccounts, activeId, new Set(roomPending.keys()))
+    .filter(id => !snapshotInFlight.has(id));
+  for (const id of victims) {
+    const view = views.get(id);
+    if (view) {
+      try { win.contentView.removeChildView(view); } catch (_) {}
+      try { view.webContents.close(); } catch (_) {}
+      views.delete(id);
+    }
+    replyMonitor.forget(id);
+  }
+  if (victims.length) layout();
+  const warmLeft = accounts.filter(a => views.has(a.id)).length;
+  if (warmLeft > warmCapLib.WARM_CAP) {
+    console.log(`[warm-cap] hangat tetap ${warmLeft} (cap ${warmCapLib.WARM_CAP}): `
+      + `akun aktif + kirim tertunda dikecualikan dari prune, bukan dihancurkan`);
+  }
+  return victims;
+}
 function switchTo(id) {
   if (id === 'settings' || id === 'room' || id === 'stock' || id === 'skills') {
     // The settings page, the room, and the two hub data panels live
@@ -1312,6 +1839,7 @@ function switchTo(id) {
     if (id === 'room') roomUnread = 0; // opening the room reads it
     layout();
     sendState();
+    pruneWarmViews();
     return;
   }
   if (id === 'home') {
@@ -1319,6 +1847,7 @@ function switchTo(id) {
     layout();
     sendState();
     refreshAllTokens(); // Beranda is where quotas are read: freshen them
+    pruneWarmViews();
     return;
   }
   const acct = accounts.find(a => a.id === id);
@@ -1333,6 +1862,7 @@ function switchTo(id) {
   layout();
   sendState();
   refreshAccountToken(id); // opening a session re-pulls its quota (deduped in flight)
+  pruneWarmViews(); // warm-cap 3: akun yang baru dibuka jadi yang terbaru
 }
 function reorderAccounts(ids) {
   if (!Array.isArray(ids)) return false;
@@ -1381,9 +1911,11 @@ function addAccount() {
     name: 'Muse Akun ' + (accounts.length + 1),
     color: PALETTE[accounts.length % PALETTE.length].key,
     avatar: null,
+    avatarRemote: null,
     lastOpenedAt: null,
     lastActivityAt: null, // no activity yet: sorts below active accounts
     muted: false,
+    pantauBalasan: true,
   };
   accounts.push(acct);
   saveAccounts();
@@ -1415,11 +1947,67 @@ function setAvatarFromFile(id, srcPath) {
 }
 function clearAvatar(id) {
   const acct = accounts.find(a => a.id === id);
-  if (!acct || !acct.avatar) return;
-  try { fs.unlinkSync(path.join(avatarsDir(), acct.avatar)); } catch (_) {}
+  if (!acct || (!acct.avatar && !acct.avatarRemote)) return;
+  if (acct.avatar) {
+    try { fs.unlinkSync(path.join(avatarsDir(), acct.avatar)); } catch (_) {}
+  }
   acct.avatar = null;
+  acct.avatarRemote = null; // hapus juga URL hasil scrape: kembali ke pixel-avatar
   saveAccounts();
   sendState();
+}
+// ---------- Avatar scrape (Task 17) ----------
+// Pindai <img> di halaman akun yang sedang dibuka, beri skor lewat
+// lib/avatar-score.js (port MultimuseBridge bedah §3.2), simpan URL
+// terbaik di akun. Hanya bila akun sudah dibuka (view ada) dan halaman
+// yang tampil memang muse.ai. URL di luar hostname muse.ai ditolak —
+// halaman tidak boleh menanam avatar dari host lain ke akun.
+// Hasil scrape MENGGANTIKAN foto lokal: foto lokal dihapus supaya avatar
+// dari halaman langsung tampil di kartu + sidebar sesudahnya.
+const AVATAR_SCAN_SCRIPT = `(function () {
+  var out = [];
+  var vw = window.innerWidth || 1280;
+  var vh = window.innerHeight || 800;
+  var imgs = document.querySelectorAll('img');
+  for (var i = 0; i < imgs.length && out.length < 200; i++) {
+    var im = imgs[i];
+    // URL absolut hasil resolve browser (currentSrc/src), BUKAN atribut
+    // mentah: atribut bisa relatif ('/avatar.jpg') dan penilai di
+    // lib/avatar-score.js menolak URL relatif — avatar relatif tidak
+    // akan pernah menang. currentSrc ikut menghormati srcset.
+    var src = im.currentSrc || im.src || '';
+    if (!src) continue;
+    var r = im.getBoundingClientRect();
+    if (!r || r.width <= 0 || r.height <= 0) continue;
+    var header = null;
+    try { header = im.closest('header, [role="banner"]'); } catch (e) {}
+    var click = null;
+    try { click = im.closest('a, button, [role="button"]'); } catch (e) {}
+    var txt = [im.getAttribute('alt') || '', im.getAttribute('title') || '', im.className || '', src].join(' ');
+    out.push({ src: src, x: r.left, y: r.top, width: r.width, height: r.height, clickable: !!click, inHeader: !!header, text: txt });
+  }
+  return { images: out, viewport: { width: vw, height: vh } };
+})()`;
+async function scrapeAvatar(id) {
+  const acct = accounts.find(a => a.id === id);
+  if (!acct) return { ok: false, reason: 'not-found' };
+  const view = views.get(id);
+  if (!view || view.webContents.isDestroyed()) return { ok: false, reason: 'not-opened' };
+  const url = view.webContents.getURL() || '';
+  if (!url.startsWith(HOME_ORIGIN)) return { ok: false, reason: 'offsite' };
+  const res = await execInView(view, AVATAR_SCAN_SCRIPT);
+  if (!res || !Array.isArray(res.images)) return { ok: false, reason: 'error' };
+  const best = avatarScore.pickAvatarUrl(res.images, res.viewport);
+  if (!best) return { ok: false, reason: 'none' };
+  if (!avatarScore.isMuseAvatarUrl(best)) return { ok: false, reason: 'offsite' };
+  if (acct.avatar) {
+    try { fs.unlinkSync(path.join(avatarsDir(), acct.avatar)); } catch (_) {}
+    acct.avatar = null;
+  }
+  acct.avatarRemote = best;
+  saveAccounts();
+  sendState();
+  return { ok: true, url: best };
 }
 async function pickAvatar(id) {
   const res = await dialog.showOpenDialog(win, {
@@ -1463,7 +2051,7 @@ async function removeAccount(id) {
     try { fs.unlinkSync(path.join(avatarsDir(), removed.avatar)); } catch (_) {}
   }
   if (!accounts.length) {
-    accounts.push({ id: 'akun-' + Date.now(), name: 'Muse Akun 1', color: 'blue', avatar: null, lastOpenedAt: null, lastActivityAt: null, muted: false });
+    accounts.push({ id: 'akun-' + Date.now(), name: 'Muse Akun 1', color: 'blue', avatar: null, avatarRemote: null, lastOpenedAt: null, lastActivityAt: null, muted: false, pantauBalasan: true });
   }
   saveAccounts();
   if (activeId === id) activeId = 'home';
@@ -1477,8 +2065,15 @@ function showContextMenu(id) {
   const template = [
     { label: i18n.translate(lang, 'renameBtn'), click: () => { switchTo(id); win.webContents.send('accounts:rename-request', id); } },
     { label: i18n.translate(lang, 'menuPickAvatar'), click: () => pickAvatar(id) },
+    // Ambil avatar dari halaman (Task 17): hanya bisa bila akun sudah
+    // dibuka — tanpa view, tidak ada halaman yang bisa dipindai.
+    {
+      label: i18n.translate(lang, 'menuScrapeAvatar'),
+      enabled: views.has(id),
+      click: () => scrapeAvatar(id),
+    },
   ];
-  if (acct.avatar) template.push({ label: i18n.translate(lang, 'menuClearAvatar'), click: () => clearAvatar(id) });
+  if (acct.avatar || acct.avatarRemote) template.push({ label: i18n.translate(lang, 'menuClearAvatar'), click: () => clearAvatar(id) });
   template.push({
     label: i18n.translate(lang, 'menuColor'),
     submenu: PALETTE.map(p => ({
@@ -1492,6 +2087,12 @@ function showContextMenu(id) {
   template.push({
     label: acct.muted ? i18n.translate(lang, 'menuUnmuteNotif') : i18n.translate(lang, 'menuMuteNotif'),
     click: () => { acct.muted = !acct.muted; saveAccounts(); sendState(); },
+  });
+  // Saklar pengawas balasan (Task 11): per akun, di sebelah Bisukan —
+  // mematikan pengawas saja, bukan relay/room (lihat pollReplies).
+  template.push({
+    label: pantauAktif(acct) ? i18n.translate(lang, 'menuPantauOff') : i18n.translate(lang, 'menuPantauOn'),
+    click: () => { acct.pantauBalasan = !pantauAktif(acct); saveAccounts(); sendState(); },
   });
   template.push({
     label: i18n.translate(lang, 'menuReloadTab'),
@@ -2231,6 +2832,9 @@ app.whenReady().then(() => {
   loadTokenCache();
   loadRoomHistory();
   loadRoomThreads();
+  loadBroadcastHistory();
+  loadWakeAll();
+  loadDownloadLog();
   loadPrefs();
 
   ipcMain.handle('accounts:switch', (_e, id) => switchTo(id));
@@ -2254,7 +2858,12 @@ app.whenReady().then(() => {
   ipcMain.on('ui:busy', (_e, on) => setUiBusy(on === true));
   ipcMain.handle('prefs:set-dark', (_e, on) => setDarkMode(on === true));
   ipcMain.handle('prefs:set-lang', (_e, next) => setLang(next));
+  ipcMain.handle('prefs:set-wallpaper', (_e, next) => setWallpaper(next));
+  ipcMain.handle('prefs:set-tampilan', (_e, next) => setTampilanDaftar(next));
+  ipcMain.handle('prefs:pick-wallpaper', () => pickWallpaper());
+  ipcMain.handle('prefs:clear-wallpaper', () => clearWallpaper());
   ipcMain.handle('accounts:pick-avatar', (_e, id) => pickAvatar(id));
+  ipcMain.handle('accounts:scrape-avatar', (_e, id) => scrapeAvatar(id));
   ipcMain.handle('accounts:toggle-mute', (_e, id) => {
     const acct = accounts.find(a => a.id === id);
     if (!acct) return false;
@@ -2300,6 +2909,20 @@ app.whenReady().then(() => {
     roomCancelRequested = true;
     return true;
   });
+  // Broadcast ke semua akun (Task 2): kirim sebagai chat baru per
+  // akun, sekuensial, dengan progres + batal kooperatif (sisa target
+  // dicatat 'dibatalkan' oleh jalankanBroadcast).
+  ipcMain.handle('broadcast:send', (_e, payload) => jalankanBroadcast(
+    payload && payload.text,
+    payload && payload.selected
+  ));
+  ipcMain.handle('broadcast:cancel', () => {
+    broadcastCancelRequested = true;
+    return true;
+  });
+  // Bangunkan Semua (Task 5): satu notifikasi sistem per akun login,
+  // kliknya membuka akun itu; cooldown 5 menit, lastAt di wake-all.json.
+  ipcMain.handle('wake-all:send', () => bangunkanSemua());
   // Clear the whole room: native confirmation first (same pattern as
   // account removal), then the timeline and room-history.json are
   // emptied, and the dedicated-thread markers are reset (v1.6.3) so

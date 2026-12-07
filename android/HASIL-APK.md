@@ -740,3 +740,198 @@ sendiri tertulis di panel dan memakai pemilih berkas standar).
 - Angka kuota asli + titik hijau "Sudah login" tetap belum
   terbukti (utang uji lapangan Owner sejak v1.3.0, tidak berubah
   putaran ini).
+
+# HASIL v1.7.0 — ATM Musenatix: Broadcast + Bangunkan Semua + warm-cap + probe cadangan + pengawas + log unduhan + grafik 7 hari + polish (versionCode 8)
+
+Putaran ATM Musenatix dari PETA-PARITAS.md (Task 1–18; baris #19–#27).
+Desktop padanannya rilis v1.8.0. Bukan relay: #6/#7 PETA tetap BELUM
+— Broadcast dan `KirimOtomatis` di bawah ini adalah batu bangunannya,
+bukan pengantaran relay otomatis.
+
+## Artefak
+
+- APK `app/build/outputs/apk/debug/app-debug.apk` — 387.333 byte,
+  md5 `58ad086db533408e9fa97062a918daf3`; badging versionCode='8'
+  versionName='1.7.0', minSdk 28/targetSdk 34; apksigner verify OK;
+  package + keystore debug sama seperti putaran sebelumnya. (Salinan
+  ke `~/workspace/your_files/Muse-Hub-Android-v1.7.0.apk` + push
+  source adalah tugas Task 20, bukan putaran ini.)
+
+## Yang dibangun (kode sendiri, Java polos nol dependensi)
+
+- `KirimOtomatis.java` (Task 3) — pengirim pesan ke WebView slot:
+  skrip isi-komposer + kirim + verifikasi, hasil ditulis ke
+  `window.__hubKirim` lalu dibaca poll sinkron 250 ms s.d. 60 dtk;
+  deteksi login per slot (`login`/`no-composer`/`busy`) lewat
+  `SKRIP_PROBE` + `detect()`.
+- `BroadcastActivity.java` + `BroadcastJob.java` (Task 4) — layar
+  Broadcast: pilih slot, kirim berurutan dengan progres per akun,
+  ringkasan hasil, tombol Lanjutkan untuk job terputus; notifikasi
+  progres lewat `Notifikasi.java` minimal (kanal + `progresBroadcast()`
+  + `mintaIzin()` dipakai ulang Task 6).
+- `Notifikasi.java` (Task 6) — Bangunkan Semua: satu notifikasi per
+  slot login-`ya` (id 9201–9212), isi verbatim, `PendingIntent` ke
+  kelas slot + `EXTRA_SLOT`; cooldown 5 menit; `wakeLastAt` hanya
+  bila `terkirim > 0`.
+- `Hangat.java` (Task 8) — warm-cap: `cool()` membekukan proses
+  slot + registri `hangat.json` bertahan; korban = slot terlama yang
+  tidak dikecualikan (slot ber-bel dan yang sedang Broadcast
+  selamat); prober berhenti sesudah cool.
+- `Diagnostik.java` + `DiagnosticsActivity.java` (Task 10) — probe
+  kuota cadangan: tangkapan panel pemakaian dari halaman langganan,
+  murni + atomik + cap 24.000 karakter; tombol Diagnostik di tiap
+  kartu kuota; layar jujur bila tidak ada tangkapan.
+- `PengawasPesan.java` (Task 12) — pengawas balasan: snapshot port
+  dari `lib/reply-inject.js` desktop, evaluasi tiap probe 45 dtk +
+  `onPageFinished` hanya bila login `ya`; chime 0,6 dtk
+  (`res/raw/chime.wav`, 880/1319 Hz) + notifikasi id 9300+slot;
+  toggle default MATI.
+- `LogUnduhan.java` + `LogUnduhanActivity.java` (Task 14) — log
+  unduhan: JSONL cap 200, entri `{id, slot, nama, url, state, sebab,
+  ts}`; `DownloadListener` yang sudah ada dicatat (awal `mengunduh`
+  → `selesai`/`gagal` lewat `DownloadManager.Query`); tombol "Log
+  Unduhan" di Beranda. `blob:` TIDAK diimplementasi (keputusan plan
+  — butuh hook fetch global yang terlalu invasif); URL `blob:` yang
+  sampai ke listener dicatat `gagal` dengan sebab jujur.
+- `Aktivitas.java` (Task 16) — grafik aktivitas 7 hari dari
+  `activity.json` (ditulis `catatBuka` di `bukaAkun()`); label hari
+  7–13 Des 2026 terverifikasi.
+- Polish (Task 18) — wallpaper gradasi + tema Sistem + Grid/List +
+  avatar kustom (SAF) + unduh avatar latar ke roster (`Roster.java`
+  + field `avatarUrl`); wallpaper NONAKTIF saat tema gelap
+  (perbaikan Task 18 r1 — kontras teks di bawah ambang WCAG bila
+  gradasi terang dipakai di tema gelap).
+- `CatatanRilis.java` + `Versi.java` + `build-apk.sh` — entri 1.7.0
+  (aturan R23) dan versi 1.7.0 / kode 8.
+
+## Verifikasi (MuMu, 7 Des 2026 — bukti `v170-*` di folder repo)
+
+Semua skenario dijalankan dengan slot uji TANPA login (akun asli
+Owner/cabang tidak pernah dipakai). JVM self-test dari source
+diulang independen per task oleh koordinator/reviewer.
+
+- Broadcast (Task 3–4): `KirimOtomatis` asersi JVM 56/56;
+  `ProbeLoginTest` 10/10 + `BroadcastJobTest` 34/34.
+  `v170-broadcast-layar` layar Broadcast; `v170-broadcast-slot`
+  pemilih slot; `v170-broadcast-tanpa-izin` tanpa izin notifikasi;
+  `v170-broadcast-hasil-login` hasil per slot tanpa login;
+  `v170-broadcast-lanjutkan` tombol Lanjutkan.
+- Bangunkan Semua (Task 6): `v170-bangunkan-beranda` tombol di
+  Beranda; `v170-bangunkan-dua-akun` dua akun; `v170-bangunkan-izin`
+  + `v170-bangunkan-izin2` alur minta izin; `v170-bangunkan-shade`
+  shade notifikasi; `v170-bangunkan-tanpa-login` slot tanpa login;
+  `v170-bangunkan-tolak` izin ditolak; `v170-bangunkan-tambah`
+  tambah akun.
+- Warm-cap (Task 8): JVM 31/31; `v170-sesi-*` (11 layar: awal,
+  satu/dua sesi, cap, bersih, bel, tutup, ruang-tulis) +
+  `hangat.json` dibaca sebagai root — korban prune = slot terlama
+  yang tidak dikecualikan, slot ber-bel selamat.
+- Probe cadangan (Task 10): JVM `DiagnostikTest` 25/25;
+  `v170-diagnostik-red` tanpa tombol (RED); `v170-diagnostik-tombol`
+  tombol di bawah blok kuota; `v170-diagnostik-kosong` layar jujur.
+- Pengawas (Task 12): JVM `PengawasPesanTest` 45/45 + regresi
+  `BangunkanTest` 11/11; `v170-pengawas-pengaturan` +
+  `v170-pengawas-pengaturan-bawah` panel Notifikasi segmen Mati
+  aktif (default MATI); `v170-pengawas-toggle-hidup` sesudah
+  dinyalakan; `v170-pengawas-shade-mati` + `v170-pengawas-shade-hidup`
+  shade "NO NOTIFICATIONS" di kedua kondisi;
+  `v170-pengawas-red-pengaturan` RED. Chime diverifikasi byte-per-byte
+  (MD5 `d2830bbdf2327b7eef9e6e01aeb74c15`, 0,600 dtk).
+- Log unduhan (Task 14): JVM `LogUnduhanTest` 60/60;
+  `v170-unduhan-beranda` tombol di bawah "Bangunkan Semua";
+  `v170-unduhan-kosong` layar kosong jujur; `v170-unduhan-entri`
+  entri seed `mengunduh` berubah live jadi `Gagal` + "Sebab: tidak
+  diketahui" saat layar dibuka; `v170-unduhan-slot1` (+ `-bawah`,
+  `-bawah2`) slot tanpa login tanpa tautan unduhan;
+  `v170-unduhan-red-beranda` RED.
+- Grafik 7 hari (Task 16): JVM `AktivitasTest` 49/49;
+  `v170-aktivitas-awal` (+ `-bawah`) 7 angka 0 + garis dasar;
+  `v170-aktivitas-satu` Sen = 1; `v170-aktivitas-dua` Sen = 2;
+  `v170-aktivitas-red-beranda` RED.
+- Polish (Task 18): JVM `PolishTest` 52/52;
+  `v170-polish-wallpaper-panel` + `v170-polish-wallpaper-kartu` +
+  `v170-polish-wallpaper-gradasi2` wallpaper; `v170-polish-grid` /
+  `v170-polish-list` Grid/List; `v170-polish-pengaturan` +
+  `v170-polish-red-pengaturan` panel Pengaturan; `v170-polish-avatar-kustom`
+  + `v170-polish-saf-picker` foto kustom via SAF (ujung-ke-ujung);
+  `v170-polish-kelola-avatar` + `v170-polish-red-kelola` kelola
+  avatar; `v170-polish-gelap-wallpaper` +
+  `v170-polish-gelap-wallpaper-pilih-akun` tema gelap + wallpaper:
+  "Beranda" dan "Pilih Akun" terbaca di atas latar gelap tanpa
+  gradasi (perbaikan r1); `v170-polish-terang-wallpaper-kontrol`
+  kontrol terang: gradasi tampil lagi.
+- Build akhir putaran ini: `./build-apk.sh` hijau 6/6, APK 387.333
+  byte (naik dari 383.237 byte Task 18 — hanya selisih versi +
+  entri changelog), badging versionCode='8' versionName='1.7.0'.
+
+## Batas bukti (jujur)
+
+- Kirim nyata ke akun login (`ok`) BELUM terbukti — semua bukti
+  Broadcast di atas memakai slot tanpa login (hasil `login` /
+  `no-composer` yang jujur). Uji lapangan Owner.
+- Notifikasi nyata per akun login + ketuk membuka slot yang tepat +
+  persistensi cooldown melewati restart BELUM terbukti live.
+- Perilaku warm-cap nyata di lapangan (RAM turun, login awet sesudah
+  `cool()`, log `[warm-cap]`) BELUM diobservasi; cookie login awet
+  sesudah `cool()` masih utang.
+- Tampilan nyata penanda "Cadangan · DOM" + apakah HTML
+  `/subscriptions` benar-benar memuat panel Usage di halaman login
+  BELUM terbukti.
+- Pengawas/chime live BELUM terbukti; vonis Owner tertunda: prompt
+  dari perangkat lain/Broadcast yang tidak dijawab Muse dalam
+  ~2 menit akan event sekali (cuplikan ekor prompt) — mengikuti
+  kalimat normatif brief secara harfiah, didokumentasikan di javadoc
+  + laporan Task 12 beserta opsi perbaikannya.
+- Log unduhan live BELUM terbukti ujung-ke-ujung: jalur tulis
+  `onDownloadStart`, peralihan `mengunduh` → `selesai`, pemanggilan
+  listener untuk `blob:`, tampilan 200 entri + tema gelap + EN —
+  semua masih utang lapangan. Slot tanpa login menampilkan landing
+  muse.ai TANPA tautan unduhan, sehingga langkah unduh-live
+  dinyatakan GAGAL-TERBATAS sesuai skenario Task 14.
+- Scrape avatar NYATA di akun login BELUM terbukti (skor/pemilih
+  terbukti lewat tes + MuMu slot kosong).
+- Angka kuota asli + titik hijau "Sudah login" tetap belum terbukti
+  (utang uji lapangan Owner sejak v1.3.0, tidak berubah putaran ini).
+- Impor SAF dan share sheet Ekspor (v1.6.0) tetap belum di-klik-tuntas
+  di MuMu; transisi tema Sistem terang→gelap saat aplikasi hidup
+  belum diobservasi live.
+
+## Verifikasi akhir Task 20 (7–8 Des 2026)
+
+- Suite desktop: `npm test` — **220 pass, 0 fail** (diulang dari
+  sumber HEAD `54b3eed`, tanpa perubahan kode).
+- Build ulang dari sumber yang sama: `./build-apk.sh` hijau 6/6, APK
+  387.333 byte, badging versionCode='8' versionName='1.7.0',
+  `apksigner verify` OK. **Catatan md5:** build ini TIDAK
+  byte-reproducible — tiga build berurutan dari sumber identik
+  menghasilkan tiga md5 berbeda (Task 19: `58ad086db533408e9fa97062a918daf3`;
+  rebuild Task 20 pertama: `8f67b66617a78c0a8fa6084f0df5949c`;
+  rebuild Task 20 kedua: `58fe6c6f2aa87fd10fe3379fdfce44f3`), ukuran
+  tetap 387.333 byte. Penyebab yang paling mungkin: stempel waktu
+  entri zip (`classes.dex`) yang ikut ke tanda tangan. APK yang
+  disalin ke `~/workspace/your_files/Muse-Hub-Android-v1.7.0.apk`
+  adalah rebuild kedua Task 20, md5
+  `58fe6c6f2aa87fd10fe3379fdfce44f3` — md5 itulah yang berlaku untuk
+  berkas kiriman, bukan md5 Task 19 di atas.
+- Sapu MuMu regresi di APK final: **SEBAGIAN — TERHALANG PC.**
+  APK final terinstal di MuMu (`Success: streamed 387333 bytes`,
+  `versionName=1.7.0` terverifikasi via `dumpsys package`) dan
+  Beranda kosong tampil benar sesudah `pm clear`
+  (`v170-regresi-beranda-kosong.png`: tombol Ruang Obrolan,
+  Broadcast, Bangunkan Semua, Log Unduhan, papan Stok Konten +
+  Daftar Skill, Aktivitas 7 hari semua 0). Sesudah itu koneksi SSH
+  ke PC Owner putus total (proxy CONNECT ditutup, dicoba ulang
+  berkali-kali ±40 menit, terakhir 8 Des 00:11 JST) sehingga
+  langkah Broadcast / Bangunkan / warm-cap / Ruang Obrolan /
+  Papan di APK final TIDAK sempat dijalankan. Bukti per fitur
+  tetap yang dari Task 4–18 di build v1.6.0/code 7; satu-satunya
+  perubahan kode antara build itu dan final adalah angka versi +
+  entri changelog (Task 19, commit `54b3eed`), jadi risiko
+  regresi dinilai rendah — tapi sapu penuh di APK final tetap
+  UTANG dan wajib diulang koordinator begitu PC kembali online,
+  sebelum vonis akhir. Roster MuMu saat putus tidak diketahui
+  (skrip tambah akun sempat gagal `uiautomator dump` sebelum
+  putus); MuMu WAJIB `pm clear` dulu sebelum sapu ulang.
+  Yang TIDAK berubah: tidak ada login akun Muse mana pun selama
+  verifikasi ini; semua utang uji lapangan di atas tetap utang
+  Owner.

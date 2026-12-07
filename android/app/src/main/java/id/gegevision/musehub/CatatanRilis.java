@@ -30,6 +30,19 @@ public final class CatatanRilis {
     }
 
     public static final Entri[] DAFTAR = {
+            new Entri("1.7.0", "2026-12-07",
+                    new String[]{
+                            "Baru: Broadcast ke semua akun — satu pesan dikirim ke semua akun yang dipilih dari layar Broadcast, dengan deteksi login per slot, progres per akun, dan ringkasan hasil; kiriman yang terputus bisa dilanjutkan.",
+                            "Baru: Bangunkan Semua membangunkan semua akun yang login lewat notifikasi per slot, dengan jeda 5 menit dan tombol Lanjutkan; pengawas pesan yang baru bisa dihidupkan per perangkat, membunyikan lonceng dan memberi tahu saat balasan Muse selesai — mati secara bawaan.",
+                            "Baru: batas sesi hangat — slot yang lama tidak dibuka dibekukan otomatis supaya aplikasi tetap ringan, dengan registrasi yang bertahan; tombol Diagnostik baru di kartu kuota menyimpan tangkapan panel pemakaian untuk memeriksa bila angkanya janggal.",
+                            "Baru: layar Log Unduhan mencatat unduhan tiap slot (sampai 200 entri terakhir), grafik batang 7 hari menunjukkan kapan akun dibuka, dan tampilan dirapikan — wallpaper gradasi, tema Sistem mengikuti perangkat, tampilan kisi atau daftar, plus foto avatar kustom per slot.",
+                    },
+                    new String[]{
+                            "New: Broadcast to every account — send one message to all the accounts you pick from the Broadcast screen, with per-slot sign-in detection, per-account progress, and a results summary; an interrupted send can be resumed.",
+                            "New: Wake All wakes every signed-in account through a notification per slot, with a 5-minute gap and a Resume button; the new message watcher can be switched on for the device, chiming and notifying when a Muse reply finishes — off by default.",
+                            "New: a warm-session limit — slots left unopened for a while are frozen automatically to keep the app light, with a registry that survives restarts; a new Diagnostics button on the quota card saves a snapshot of the usage panel to check when the numbers look off.",
+                            "New: a Downloads Log screen records each slot\u2019s downloads (the last 200 entries), a 7-day bar chart shows when accounts were opened, and the look is tidied up — gradient wallpapers, a System theme that follows the device, grid or list view, plus a custom avatar photo per slot.",
+                    }),
             new Entri("1.6.0", "2026-12-06",
                     new String[]{
                             "Baru: Papan Kerja — papan Stok Konten dan Microstock tampil dari berkas data yang sama dengan Muse Hub desktop, lengkap dengan chip ringkasan, kelompok stok, dan tombol keputusan ACC/Revisi/Tunda; item yang ditahan terkunci seperti di desktop.",

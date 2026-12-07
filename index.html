@@ -117,7 +117,46 @@
   .stat .v { font-size:24px; font-weight:700; }
   .stat .v.red { color:var(--danger); }
   .stat .l { font-size:12.5px; color:var(--mut); margin-top:2px; line-height:1.45; }
+  /* Grafik aktivitas 7 hari (Task 15): batang div sederhana mengikuti
+     pola bar kuota (.tokbar) — tinggi proporsional terhadap hari
+     tersibuk, angka di atas batang, label hari di bawah. */
+  .act7 .hint { font-size:12.5px; color:var(--mut); margin-top:2px; }
+  .actbars { display:flex; gap:10px; align-items:stretch; margin-top:14px; }
+  .actcol { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; }
+  .actcol .num { font-size:12px; font-weight:700; color:var(--txt); margin-bottom:4px; }
+  .actcol .bartrack { height:64px; width:100%; display:flex; align-items:flex-end; justify-content:center; }
+  .actcol .bar { width:100%; max-width:32px; background:var(--accent); border-radius:4px 4px 0 0; }
+  .actcol .day { font-size:11.5px; color:var(--mut); margin-top:5px; }
   .secttl { font-size:16px; font-weight:700; margin-top:16px; }
+  /* Saklar Grid/List (Task 17): baris judul + dua tombol ikon garis. */
+  .sectrow { display:flex; align-items:center; gap:10px; margin-top:16px; }
+  .sectrow .secttl { margin-top:0; }
+  .viewtoggle { margin-left:auto; display:flex; gap:6px; }
+  .vtbtn { width:30px; height:30px; padding:0; display:flex; align-items:center; justify-content:center; background:var(--panel); border:1px solid var(--line); border-radius:8px; color:var(--sub); }
+  .vtbtn svg { width:16px; height:16px; display:block; }
+  .vtbtn.on { color:var(--accent); border-color:var(--accent); background:var(--panel2); }
+  /* Daftar baris (Task 17): .rows yang sama, tapi satu kolom — tiap kartu
+     jadi baris mendatar berisi muka, nama, status, kuota, tombol buka. */
+  .rows.list { display:flex; flex-direction:column; gap:8px; }
+  .rows.list .rowitem { flex-direction:row; align-items:center; flex-wrap:wrap; padding:10px 14px; }
+  .rows.list .rowitem .htop { flex:1 1 220px; }
+  .rows.list .rowitem .ds { flex:1 1 180px; }
+  .rows.list .rowitem .tok { flex:1 1 200px; margin-top:0; }
+  .rows.list .rowitem .hfoot { margin-top:0; }
+  /* Wallpaper Beranda (Task 17): gradasi CSS ORISINAL — bukan gambar
+     Musenatix. 'bawaan' = token --bg (tanpa aturan). Panel kartu tetap
+     berlatar --panel yang solid, jadi teks selalu terbaca di atas gradasi
+     maupun gambar kustom (yang ditimpa lapisan tipis warna --bg). */
+  #homePage[data-wallpaper="gradasi-1"] { background:linear-gradient(160deg,#ffedbe 0%,#ffd9a0 38%,#ffb98a 100%); }
+  #homePage[data-wallpaper="gradasi-2"] { background:linear-gradient(160deg,#d9f0f2 0%,#a9d6e5 45%,#7fb3d5 100%); }
+  #homePage[data-wallpaper="gradasi-3"] { background:linear-gradient(160deg,#f1e4f8 0%,#d9bfe9 50%,#b08fd1 100%); }
+  #homePage[data-wallpaper="gradasi-4"] { background:linear-gradient(160deg,#e0f0dc 0%,#b3d9ac 50%,#8cbf85 100%); }
+  body.dark #homePage[data-wallpaper="gradasi-1"] { background:linear-gradient(160deg,#5b3d24 0%,#46301f 45%,#33241a 100%); }
+  body.dark #homePage[data-wallpaper="gradasi-2"] { background:linear-gradient(160deg,#17384a 0%,#12303f 45%,#0e2836 100%); }
+  body.dark #homePage[data-wallpaper="gradasi-3"] { background:linear-gradient(160deg,#3d2b52 0%,#2f2140 45%,#251a33 100%); }
+  body.dark #homePage[data-wallpaper="gradasi-4"] { background:linear-gradient(160deg,#1f3d24 0%,#18301c 45%,#122417 100%); }
+  #homePage[data-wallpaper="kustom"] { background-image:linear-gradient(rgba(242,243,245,.8),rgba(242,243,245,.8)),var(--wp-img); background-size:cover; background-position:center; }
+  body.dark #homePage[data-wallpaper="kustom"] { background-image:linear-gradient(rgba(23,24,29,.82),rgba(23,24,29,.82)),var(--wp-img); }
   /* Beranda account cards (v1.7, Owner's addition): a responsive
      grid instead of the old long list, so every account fits one
      screen without a long scroll. Columns follow the window width. */
@@ -151,6 +190,7 @@
   .tokbar i { display:block; height:100%; background:var(--accent); border-radius:3px; }
   .tok .dim { font-size:11.5px; color:var(--mut); margin-top:2px; }
   .tok .stale { font-size:11.5px; color:var(--warn-t); margin-top:2px; }
+  .tok .domsrc { font-size:11.5px; color:var(--warn-t); margin-top:2px; }
   .tok.warn .tokbar i { background:var(--warn); }
   .tok .val.warn { color:var(--warn-t); font-weight:700; }
 
@@ -176,6 +216,20 @@
   #settingsPage h1 { font-size:21px; font-weight:700; }
   .socrow { display:flex; gap:9px; flex-wrap:wrap; margin-top:10px; align-items:center; }
   #setUpdStatus { font-size:12.5px; color:var(--mut); }
+  /* Pemilih wallpaper (Task 17): petak contoh per pilihan. */
+  .wpgrid { display:flex; gap:12px; flex-wrap:wrap; margin-top:12px; }
+  .wpsw { width:104px; background:none; border:none; padding:0; text-align:center; }
+  .wpsw .sw { display:block; height:56px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); background-size:cover; background-position:center; }
+  .wpsw .sw.wp-gradasi-1 { background:linear-gradient(160deg,#ffedbe 0%,#ffd9a0 38%,#ffb98a 100%); border-color:transparent; }
+  .wpsw .sw.wp-gradasi-2 { background:linear-gradient(160deg,#d9f0f2 0%,#a9d6e5 45%,#7fb3d5 100%); border-color:transparent; }
+  .wpsw .sw.wp-gradasi-3 { background:linear-gradient(160deg,#f1e4f8 0%,#d9bfe9 50%,#b08fd1 100%); border-color:transparent; }
+  .wpsw .sw.wp-gradasi-4 { background:linear-gradient(160deg,#e0f0dc 0%,#b3d9ac 50%,#8cbf85 100%); border-color:transparent; }
+  .wpsw.on .sw { box-shadow:0 0 0 2px var(--accent); }
+  .wpsw .lb { display:block; font-size:12px; color:var(--sub); margin-top:5px; }
+  .wpsw.on .lb { color:var(--txt); font-weight:700; }
+  #wallpaperStatus { font-size:12.5px; color:var(--mut); }
+  /* Catatan status di baris aksi panel info (pola .msaved editor meta). */
+  #infoPanel .acts .msaved { font-size:12px; color:#3fb950; font-weight:600; align-self:center; }
   /* ---------- Catatan Pembaruan (v1.5.7) ---------- */
   #changelogList { margin-top:6px; }
   .logentry { padding:12px 0 4px; border-bottom:1px solid var(--panel2); }
@@ -186,6 +240,12 @@
   .logbadge { font-size:11px; font-weight:700; color:var(--accent); background:var(--panel2); box-shadow:inset 0 0 0 1px var(--accent); padding:2px 8px; border-radius:10px; }
   .loglist { margin:7px 0 8px; padding-left:18px; }
   .loglist li { font-size:13.5px; color:var(--sub); line-height:1.6; margin:3px 0; }
+  /* ---------- Log unduhan (Task 13) ---------- */
+  #downloadLogList { margin-top:6px; }
+  .dlname { font-size:14px; font-weight:600; color:var(--txt); word-break:break-all; }
+  .logbadge.dlfail { color:var(--danger); box-shadow:inset 0 0 0 1px var(--danger); }
+  .logbadge.dlcancel { color:var(--sub); box-shadow:inset 0 0 0 1px var(--line); }
+  .dlmeta { font-size:12.5px; color:var(--sub); margin-top:3px; }
   #settingsPage .keys { margin-top:8px; }
   #settingsPage .krow { display:flex; align-items:baseline; gap:12px; padding:4px 0; font-size:13.5px; color:var(--sub); line-height:1.5; }
   #settingsPage .krow .k { flex:none; min-width:158px; }
@@ -220,6 +280,31 @@
   #roomSearchInput:focus { border-color:var(--accent); }
   #roomProgress { display:flex; align-items:center; gap:10px; margin-top:10px; flex:none; font-size:12.5px; color:var(--sub); }
   #roomProgress[hidden] { display:none; }
+  /* Dialog Broadcast (ATM Musenatix Task 2) — overlay + panel kartu */
+  #broadcastDlg { position:fixed; inset:0; z-index:60; display:flex; align-items:flex-start; justify-content:center; padding:48px 16px 16px; background:rgba(23,25,29,.45); }
+  #broadcastDlg[hidden] { display:none; }
+  .bcpanel { width:min(560px,100%); max-height:calc(100vh - 96px); overflow-y:auto; background:var(--panel); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow); padding:18px; }
+  .bcpanel h2 { font-size:16px; font-weight:700; }
+  .bcpanel .sub { font-size:13px; color:var(--sub); line-height:1.55; margin-top:6px; }
+  #broadcastText { width:100%; margin-top:12px; min-height:74px; resize:vertical; font:inherit; font-size:13.5px; color:var(--txt); background:var(--panel2); border:1px solid var(--line); border-radius:9px; padding:9px 11px; }
+  #broadcastText:focus { border-color:var(--accent); outline:none; }
+  .bcchips { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .bcaccts { margin-top:12px; display:flex; flex-direction:column; gap:6px; }
+  .bcacct { display:flex; align-items:center; gap:9px; font-size:13.5px; padding:6px 8px; border:1px solid var(--line); border-radius:9px; cursor:pointer; }
+  .bcacct.muted { opacity:.55; cursor:default; }
+  .bcacct .note { margin-left:auto; font-size:12px; color:var(--mut); }
+  .bcrow { display:flex; gap:9px; margin-top:14px; align-items:center; }
+  .bcrow .sp { margin-left:auto; display:flex; gap:9px; }
+  #broadcastCount { font-size:12px; color:var(--mut); }
+  #broadcastProgress { display:flex; align-items:center; gap:10px; margin-top:12px; font-size:12.5px; color:var(--sub); }
+  #broadcastProgress[hidden] { display:none; }
+  #broadcastResults { margin-top:10px; display:flex; flex-direction:column; gap:6px; }
+  #broadcastResults:empty { display:none; }
+  .bcres { display:flex; gap:8px; font-size:13px; padding:6px 8px; border:1px solid var(--line); border-radius:9px; }
+  .bcres .st { margin-left:auto; font-weight:600; white-space:nowrap; }
+  .bcres .st.ok { color:var(--green-d); }
+  .bcres .st.bad { color:var(--danger); }
+  #broadcastStatus { font-size:12.5px; color:var(--sub); }
   #roomSuggest { border:1px solid var(--line); background:var(--panel); border-radius:14px; box-shadow:var(--shadow); margin-top:10px; overflow:hidden; flex:none; }
   #roomSuggest[hidden] { display:none; }
   .rsug { display:flex; align-items:center; gap:9px; padding:8px 13px; font-size:13.5px; cursor:pointer; }
@@ -419,7 +504,7 @@
       <div class="mode"><span>&#9790;</span> <span data-i18n="darkMode">Mode gelap</span>
         <button class="switch" id="darkSwitch" aria-label="Ganti mode gelap/terang"></button>
       </div>
-      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.7.0</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
+      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.8.0</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
     </div>
   </aside>
 
@@ -434,6 +519,9 @@
             <button class="btn" id="refreshTokensBtn" data-i18n="refreshQuota">Segarkan kuota</button>
             <button class="btn" id="loadAllHome" data-i18n="loadAll">Muat semua akun</button>
             <button class="btn primary" id="addHome" data-i18n="addAccount">+ Tambah akun</button>
+            <button class="btn" id="broadcastHomeBtn" data-i18n="broadcastBtn">Broadcast</button>
+            <button class="btn" id="wakeAllHomeBtn" data-i18n="wakeAllBtn" disabled>Bangunkan Semua</button>
+            <span id="wakeAllStatus"></span>
           </div>
         </div>
         <p class="subnote" data-i18n="homeSubnote">Satu aplikasi buat semua akun Muse kamu. Tiap akun login di sesinya sendiri dan tetap tersimpan di PC ini &mdash; pilih akun di sidebar kiri buat membuka sesinya, atau buka dari kartu di bawah. Kartu akun mengurutkan diri mengikuti aktivitas terbaru: akun yang balasannya baru selesai naik ke paling atas.</p>
@@ -445,7 +533,19 @@
 
         <div class="stats" id="tiles"></div>
 
-        <div class="secttl" data-i18n="chooseAccount">Pilih Akun</div>
+        <div class="panel act7" id="activityPanel">
+          <h2 data-i18n="activity7Title">Aktivitas 7 hari</h2>
+          <p class="hint" data-i18n="activity7Hint">Jumlah balasan selesai per hari, tujuh hari terakhir.</p>
+          <div class="actbars" id="activityBars"></div>
+        </div>
+
+        <div class="sectrow">
+          <div class="secttl" data-i18n="chooseAccount">Pilih Akun</div>
+          <div class="viewtoggle" role="group">
+            <button class="vtbtn on" id="viewGridBtn" data-view="grid" title="Tampilan grid" aria-label="Tampilan grid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button>
+            <button class="vtbtn" id="viewListBtn" data-view="list" title="Tampilan daftar" aria-label="Tampilan daftar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1.4" fill="currentColor" stroke="none"/></svg></button>
+          </div>
+        </div>
         <div class="rows" id="rows"></div>
 
         <div class="panel">
@@ -457,8 +557,32 @@
           <button class="btn small" id="updCheckBtn" data-i18n="checkUpdate">Periksa update</button>
           <span id="updateStatus"></span>
         </div>
-        <div class="footer">Muse Hub v1.7.0 &middot; &copy; 2026 Pican Dev by GegeVision</div>
+        <div class="footer">Muse Hub v1.8.0 &middot; &copy; 2026 Pican Dev by GegeVision</div>
       </section>
+
+      <!-- ===== DIALOG BROADCAST (ATM Musenatix Task 2) ===== -->
+      <div id="broadcastDlg" hidden role="dialog" aria-label="Broadcast">
+        <div class="bcpanel">
+          <h2 data-i18n="broadcastTitle">Broadcast ke semua akun</h2>
+          <p class="sub" data-i18n="broadcastHint">Pesan dikirim sebagai chat baru di tiap akun yang dipilih. Akun yang dimute tidak ikut.</p>
+          <textarea id="broadcastText" rows="3" maxlength="2000"></textarea>
+          <div class="bcrow" style="margin-top:6px"><span id="broadcastCount">0 / 2000</span></div>
+          <div class="bcchips" id="broadcastChips"></div>
+          <div class="bcaccts" id="broadcastAccts"></div>
+          <div id="broadcastProgress" hidden>
+            <span id="broadcastProgressText"></span>
+            <button class="btn small" id="broadcastCancelBtn" data-i18n="broadcastCancelBtn">Batal</button>
+          </div>
+          <div id="broadcastResults"></div>
+          <div class="bcrow">
+            <span id="broadcastStatus"></span>
+            <span class="sp">
+              <button class="btn" id="broadcastCloseBtn" data-i18n="broadcastCloseBtn">Tutup</button>
+              <button class="btn primary" id="broadcastSendBtn" data-i18n="broadcastSendBtn">Kirim</button>
+            </span>
+          </div>
+        </div>
+      </div>
 
       <!-- ===== PENGATURAN ===== -->
       <section id="settingsPage">
@@ -506,6 +630,17 @@
           </div>
         </div>
 
+        <div class="panel">
+          <h2 data-i18n="wallpaperTitle">Wallpaper Beranda</h2>
+          <p data-i18n="wallpaperBody">Latar halaman Beranda. Gradasi dibuat dari CSS, gambar kustom disalin ke folder data Muse Hub — berkas aslinya boleh dipindah tanpa merusak tampilan.</p>
+          <div class="wpgrid" id="wallpaperGrid"></div>
+          <div class="socrow">
+            <button class="btn small" id="wallpaperPickBtn" data-i18n="wallpaperPick">Pilih gambar…</button>
+            <button class="btn small" id="wallpaperClearBtn" data-i18n="wallpaperClear">Hapus gambar kustom</button>
+            <span id="wallpaperStatus"></span>
+          </div>
+        </div>
+
         <div class="panel" id="logPanel">
           <h2 data-i18n="logTitle">Catatan Pembaruan</h2>
           <p data-i18n="logBody">Catatan perubahan Muse Hub dari versi ke versi. Di sini hanya dicatat perubahan yang berhasil dirilis. Versi yang terpasang di PC ini ditandai &ldquo;Versi kamu&rdquo;.</p>
@@ -516,6 +651,12 @@
           <h2 data-i18n="dataTitle">Data &amp; Sesi</h2>
           <p data-i18n-html="dataBody1">Semua data Muse Hub tersimpan lokal di PC ini, di folder <b>%APPDATA%\muse-multi</b>. Isinya daftar akun, sesi login tiap akun, cache kuota token, dan preferensi tampilan.</p>
           <p data-i18n="dataBody2">Sesi tiap akun terpisah, jadi satu akun tidak bisa membaca sesi akun lain. Login selalu terjadi di halaman Muse langsung. Muse Hub tidak pernah melihat, meminta, atau menyimpan kata sandimu.</p>
+        </div>
+
+        <div class="panel">
+          <h2 data-i18n="dlTitle">Unduhan</h2>
+          <p data-i18n="dlBody">Unduhan dari halaman akun yang selesai, gagal, atau dibatalkan — paling banyak 200 entri terakhir.</p>
+          <div id="downloadLogList"></div>
         </div>
 
         <div class="panel">
@@ -644,7 +785,15 @@
   const cheadEl = document.getElementById('chead');
   const webstripEl = document.getElementById('webstrip');
   const tilesEl = document.getElementById('tiles');
+  const activityPanelEl = document.getElementById('activityPanel');
+  const activityBarsEl = document.getElementById('activityBars');
   const rowsEl = document.getElementById('rows');
+  const viewGridBtnEl = document.getElementById('viewGridBtn');
+  const viewListBtnEl = document.getElementById('viewListBtn');
+  const wallpaperGridEl = document.getElementById('wallpaperGrid');
+  const wallpaperPickBtnEl = document.getElementById('wallpaperPickBtn');
+  const wallpaperClearBtnEl = document.getElementById('wallpaperClearBtn');
+  const wallpaperStatusEl = document.getElementById('wallpaperStatus');
   const bannerEl = document.getElementById('updateBanner');
   const bannerTextEl = document.getElementById('updateText');
   const updRowEl = document.getElementById('updRow');
@@ -905,6 +1054,10 @@
       const tk = document.createElement('div');
       if (tm.kind === 'bar') {
         tk.className = 'tokside' + (tm.warn ? ' warn' : '');
+        // Tooltip jujur di bar tipis sidebar (Task 9): barnya sendiri
+        // terlalu sempit untuk teks penanda, tapi sumber cadangan
+        // tetap harus bisa dicek.
+        if (acct.tokenUsage && acct.tokenUsage.source === 'dom') tk.title = t('tokenSourceDom');
         const bar = document.createElement('span');
         bar.className = 'tokbar';
         const fill = document.createElement('i');
@@ -975,10 +1128,27 @@
       l2.textContent = tu.resetText;
       wrap.appendChild(l2);
     }
-    const l3 = document.createElement('div');
-    l3.className = 'dim';
-    l3.textContent = tu.topupLabel + ' \u00B7 ' + tu.topupValueLabel;
-    wrap.appendChild(l3);
+    // Baris topup hanya bila kedua label ada (fix I-1 review Task 9):
+    // model DOM mingguan-saja tidak punya blok "Additional tokens"
+    // (topupLabel/topuValueLabel null) — render tanpa syarat menampilkan
+    // literal "null · null". Model server selalu punya kedua label
+    // (toDisplayModel mengembalikan null bila hilang), jadi gerbang ini
+    // tidak mengubah tampilan model server.
+    if (tu.topupLabel && tu.topupValueLabel) {
+      const l3 = document.createElement('div');
+      l3.className = 'dim';
+      l3.textContent = tu.topupLabel + ' \u00B7 ' + tu.topupValueLabel;
+      wrap.appendChild(l3);
+    }
+    // Penanda cadangan (Task 9): angka dari parse DOM panel Usage,
+    // bukan dari Server Action — jangan pernah tampil seolah-olah
+    // angka server. Hanya muncul bila source === 'dom'.
+    if (tu.source === 'dom') {
+      const d = document.createElement('div');
+      d.className = 'domsrc';
+      d.textContent = t('tokenSourceDom');
+      wrap.appendChild(d);
+    }
     if (tu.stale) {
       const w = document.createElement('div');
       w.className = 'stale';
@@ -1015,6 +1185,39 @@
       tile.appendChild(v);
       tile.appendChild(l);
       tilesEl.appendChild(tile);
+    }
+    // Grafik aktivitas 7 hari (Task 15): batang dihitung main process
+    // dan dikirim lewat state.stats.activity7 — shell tinggal menggambar.
+    // Tinggi proporsional terhadap hari tersibuk, min 3% bila nilainya
+    // > 0 (batang kecil tetap terlihat); hari tanpa balasan = batang 0.
+    if (activityPanelEl && activityBarsEl) {
+      const bars = (state.stats && Array.isArray(state.stats.activity7)) ? state.stats.activity7 : [];
+      activityPanelEl.style.display = bars.length === 7 ? '' : 'none';
+      if (bars.length === 7) {
+        activityBarsEl.innerHTML = '';
+        const max = Math.max(0, ...bars.map(b => (Number.isFinite(b.value) ? b.value : 0)));
+        for (const b of bars) {
+          const v = Number.isFinite(b.value) ? b.value : 0;
+          const col = document.createElement('div');
+          col.className = 'actcol';
+          const num = document.createElement('div');
+          num.className = 'num';
+          num.textContent = String(v);
+          const track = document.createElement('div');
+          track.className = 'bartrack';
+          const bar = document.createElement('div');
+          bar.className = 'bar';
+          bar.style.height = (max > 0 && v > 0 ? Math.max(3, Math.round(v / max * 100)) : 0) + '%';
+          track.appendChild(bar);
+          const day = document.createElement('div');
+          day.className = 'day';
+          day.textContent = typeof b.label === 'string' ? b.label : '';
+          col.appendChild(num);
+          col.appendChild(track);
+          col.appendChild(day);
+          activityBarsEl.appendChild(col);
+        }
+      }
     }
     if (state.update) {
       bannerEl.classList.add('show');
@@ -1059,6 +1262,9 @@
       } else if (acct.muted) {
         chip.className = 'chip gray';
         chip.textContent = t('chipMuted');
+      } else if (acct.pantauBalasan === false) {
+        chip.className = 'chip gray';
+        chip.textContent = t('chipPantauOff');
       } else {
         chip.className = 'chip gray';
         chip.textContent = t('chipNothingNew');
@@ -1108,6 +1314,7 @@
     stEl.className = 'st' + (st.key === 'warn' ? ' warn' : st.key === 'none' ? ' mut' : '');
     stEl.textContent = st.key === 'ok'
       ? t('sessLoggedIn') + (acct.muted ? ' \u00B7 ' + t('sessMutedSuffix') : '')
+        + (acct.pantauBalasan === false ? ' \u00B7 ' + t('sessPantauOffSuffix') : '')
       : st.key === 'warn'
         ? t('sessNeedLogin')
         : t('sessNotOpened');
@@ -1139,6 +1346,9 @@
       tchip.appendChild(bar);
       tchip.appendChild(pc);
       if (tu.resetText) tchip.title = tu.resetText;
+      // Tooltip jujur di chip ringkas: angka cadangan tidak pernah
+      // tampil tanpa penanda sumbernya (Task 9).
+      if (tu.source === 'dom') tchip.title = (tchip.title ? tchip.title + ' \u00B7 ' : '') + t('tokenSourceDom');
     } else {
       tchip.className = 'tokchip dim';
       tchip.textContent = t('tokenChipEmpty');
@@ -1263,6 +1473,32 @@
     renameBtn.textContent = t('renameBtn');
     renameBtn.addEventListener('click', () => startRename(acct.id));
     acts.appendChild(renameBtn);
+    // Kelola avatar (Task 17): pilih gambar dari PC, atau ambil avatar
+    // dari halaman akun yang sedang dibuka. Hasilnya tampil di kartu
+    // Beranda + sidebar karena state avatarUrl ikut berubah.
+    const avBtn = document.createElement('button');
+    avBtn.className = 'btn small';
+    avBtn.textContent = t('pickAvatarBtn');
+    avBtn.addEventListener('click', () => window.museMulti.pickAvatar(acct.id));
+    acts.appendChild(avBtn);
+    const scBtn = document.createElement('button');
+    scBtn.className = 'btn small';
+    scBtn.textContent = t('scrapeAvatarBtn');
+    scBtn.addEventListener('click', async () => {
+      scBtn.disabled = true;
+      try {
+        const res = await window.museMulti.scrapeAvatar(acct.id);
+        const key = res && res.ok ? 'scrapeAvatarOk'
+          : res && res.reason === 'none' ? 'scrapeAvatarNone'
+          : res && res.reason === 'not-opened' ? 'scrapeAvatarNotOpened'
+          : res && res.reason === 'offsite' ? 'scrapeAvatarOffsite' : 'scrapeAvatarError';
+        const note = el('span', 'msaved', t(key));
+        acts.appendChild(note);
+        setTimeout(() => { note.remove(); }, 3500);
+      } catch (_) { /* scrape gagal: tombol aktif lagi, tanpa status palsu */ }
+      scBtn.disabled = false;
+    });
+    acts.appendChild(scBtn);
     const extBtn = document.createElement('button');
     extBtn.className = 'btn small';
     extBtn.textContent = t('openBrowserBtn');
@@ -1300,7 +1536,9 @@
     }
     renderHubSource();
     renderMetaEditor();
+    renderWallpaper();
     renderChangelog();
+    renderDownloadLog();
   }
 
   // v1.7 Settings: the board data source line. The path itself comes
@@ -1411,6 +1649,48 @@
         ul.appendChild(li);
       }
       box.appendChild(ul);
+      wrap.appendChild(box);
+    }
+  }
+
+  // Log unduhan (Task 13): daftar hasil akhir unduhan dari state.downloads
+  // (main process menulis download-log.json, cap 200). Terbaru di atas.
+  // Status jujur: selesai / gagal / dibatalkan; sebab gagal/dibatalkan
+  // tampil apa adanya dari event 'done' Electron.
+  function renderDownloadLog() {
+    const wrap = document.getElementById('downloadLogList');
+    if (!wrap) return;
+    wrap.textContent = '';
+    const list = Array.isArray(state.downloads) ? state.downloads : [];
+    if (!list.length) {
+      wrap.appendChild(el('p', 'dlmeta', t('dlEmpty')));
+      return;
+    }
+    const byId = {};
+    for (const a of state.accounts || []) byId[a.id] = a.name;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const e = list[i];
+      if (!e || typeof e !== 'object') continue;
+      const box = el('div', 'logentry');
+      const head = el('div', 'loghead');
+      head.appendChild(el('span', 'dlname', e.filename || t('dlUnknownFile')));
+      const badge = el('span', 'logbadge'
+        + (e.state === 'gagal' ? ' dlfail' : e.state === 'dibatalkan' ? ' dlcancel' : ''),
+        e.state === 'gagal' ? t('dlFailed')
+          : e.state === 'dibatalkan' ? t('dlCancelled') : t('dlDone'));
+      head.appendChild(badge);
+      if (Number.isFinite(e.ts)) {
+        const d = new Date(e.ts);
+        if (!isNaN(d)) head.appendChild(el('span', 'logdate',
+          d.toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
+          + ' ' + d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })));
+      }
+      box.appendChild(head);
+      let meta = byId[e.accountId] || t('dlUnknownAccount');
+      if (e.reason === 'interrupted') meta += ' · ' + t('dlReasonInterrupted');
+      else if (e.reason === 'cancelled') meta += ' · ' + t('dlReasonCancelled');
+      else if (e.reason) meta += ' · ' + e.reason;
+      box.appendChild(el('div', 'dlmeta', meta));
       wrap.appendChild(box);
     }
   }
@@ -2066,12 +2346,84 @@
     skillsBodyEl.appendChild(el('p', 'hubnote', t('skillsFoot')));
   }
 
+  // ---------- Wallpaper + tampilan daftar (Task 17) ----------
+  const WALLPAPER_CHOICES = [
+    { key: 'bawaan', labelKey: 'wallpaperDefault', cls: '' },
+    { key: 'gradasi-1', labelKey: 'wallpaperGrad1', cls: 'wp-gradasi-1' },
+    { key: 'gradasi-2', labelKey: 'wallpaperGrad2', cls: 'wp-gradasi-2' },
+    { key: 'gradasi-3', labelKey: 'wallpaperGrad3', cls: 'wp-gradasi-3' },
+    { key: 'gradasi-4', labelKey: 'wallpaperGrad4', cls: 'wp-gradasi-4' },
+    { key: 'kustom', labelKey: 'wallpaperCustom', cls: 'wp-kustom' },
+  ];
+  function applyWallpaper() {
+    const wp = state.wallpaper || 'bawaan';
+    homeEl.dataset.wallpaper = wp;
+    if (wp === 'kustom' && state.wallpaperUrl) {
+      homeEl.style.setProperty('--wp-img', 'url("' + state.wallpaperUrl + '")');
+    } else {
+      homeEl.style.removeProperty('--wp-img');
+    }
+  }
+  function applyHomeView() {
+    const list = state.tampilanDaftar === 'list';
+    rowsEl.classList.toggle('list', list);
+    if (viewGridBtnEl) {
+      viewGridBtnEl.classList.toggle('on', !list);
+      viewGridBtnEl.title = t('viewGrid');
+      viewGridBtnEl.setAttribute('aria-label', t('viewGrid'));
+    }
+    if (viewListBtnEl) {
+      viewListBtnEl.classList.toggle('on', list);
+      viewListBtnEl.title = t('viewList');
+      viewListBtnEl.setAttribute('aria-label', t('viewList'));
+    }
+  }
+  function renderWallpaper() {
+    if (!wallpaperGridEl) return;
+    wallpaperGridEl.innerHTML = '';
+    const current = state.wallpaper || 'bawaan';
+    for (const c of WALLPAPER_CHOICES) {
+      const b = document.createElement('button');
+      b.className = 'wpsw' + (current === c.key ? ' on' : '');
+      const sw = document.createElement('span');
+      sw.className = 'sw' + (c.cls ? ' ' + c.cls : '');
+      if (c.key === 'kustom' && state.wallpaperUrl) {
+        sw.style.backgroundImage = 'url("' + state.wallpaperUrl + '")';
+        sw.style.backgroundSize = 'cover';
+      }
+      b.appendChild(sw);
+      const lb = document.createElement('span');
+      lb.className = 'lb';
+      lb.textContent = t(c.labelKey);
+      b.appendChild(lb);
+      b.addEventListener('click', async () => {
+        // Petak Kustom tanpa gambar = pintasan ke pemilih berkas.
+        if (c.key === 'kustom' && !state.wallpaperCustom) { await pickWallpaperFile(); return; }
+        window.museMulti.setWallpaper(c.key);
+      });
+      wallpaperGridEl.appendChild(b);
+    }
+    if (wallpaperClearBtnEl) wallpaperClearBtnEl.disabled = !state.wallpaperCustom;
+  }
+  async function pickWallpaperFile() {
+    if (!wallpaperPickBtnEl) return;
+    wallpaperPickBtnEl.disabled = true;
+    try {
+      const res = await window.museMulti.pickWallpaper();
+      if (wallpaperStatusEl && res && res.ok) wallpaperStatusEl.textContent = t('wallpaperPicked');
+    } catch (_) { /* batal/gagal: wallpaper lama tetap, tanpa status palsu */ }
+    wallpaperPickBtnEl.disabled = false;
+    render();
+  }
+
   function render() {
     // Never rebuild the list DOM under an in-progress rename (finding I-3):
     // the rebuild would destroy the rename input.
     if (renamingId) { renderDeferred = true; return; }
     applyStrings();
     document.body.classList.toggle('dark', Boolean(state.darkMode));
+    applyWallpaper();
+    applyHomeView();
     darkSwitchEl.classList.toggle('on', Boolean(state.darkMode));
     const onSettings = state.activeId === 'settings';
     const onRoom = state.activeId === 'room';
@@ -2098,6 +2450,8 @@
     renderSidebar();
     if (onHome) renderHome(); else if (onSession) renderSession(); else if (onRoom) renderRoom();
     else if (onStock) renderStock(); else if (onSkills) renderSkills(); else renderSettings();
+    renderBroadcast();
+    updateWakeAllBtn();
     drawBadge();
   }
 
@@ -2170,8 +2524,259 @@
   });
   document.getElementById('langIdBtn').addEventListener('click', () => window.museMulti.setLang('id'));
   document.getElementById('langEnBtn').addEventListener('click', () => window.museMulti.setLang('en'));
+  // Saklar Grid/List + wallpaper (Task 17): preferensi tersimpan di main
+  // process dan kembali lewat state, jadi render() yang mengecat ulang.
+  if (viewGridBtnEl) viewGridBtnEl.addEventListener('click', () => window.museMulti.setTampilanDaftar('grid'));
+  if (viewListBtnEl) viewListBtnEl.addEventListener('click', () => window.museMulti.setTampilanDaftar('list'));
+  if (wallpaperPickBtnEl) wallpaperPickBtnEl.addEventListener('click', pickWallpaperFile);
+  if (wallpaperClearBtnEl) wallpaperClearBtnEl.addEventListener('click', async () => {
+    wallpaperClearBtnEl.disabled = true;
+    try {
+      await window.museMulti.clearWallpaper();
+      if (wallpaperStatusEl) wallpaperStatusEl.textContent = t('wallpaperCleared');
+    } catch (_) {}
+    wallpaperClearBtnEl.disabled = false;
+    render();
+  });
   document.getElementById('addAcct').addEventListener('click', () => window.museMulti.add());
   document.getElementById('addHome').addEventListener('click', () => window.museMulti.add());
+
+  // ---------- Broadcast (ATM Musenatix Task 2) ----------
+  // Preset pesan verbatim dari Global Constraints (plan ATM Musenatix):
+  // isi pesan TIDAK diterjemahkan — selalu Bahasa Indonesia.
+  const BROADCAST_PRESETS = [
+    { key: 'broadcastPresetTalk', text: 'Cek Muse Talk ya, ada pesan baru di sana.' },
+    { key: 'broadcastPresetProgress', text: 'Lapor progres terakhir kamu di Muse Talk ya.' },
+    { key: 'broadcastPresetStock', text: 'Cek Stok Konten ya, ada yang nunggu ACC owner.' },
+  ];
+  const broadcastDlgEl = document.getElementById('broadcastDlg');
+  const broadcastTextEl = document.getElementById('broadcastText');
+  const broadcastCountEl = document.getElementById('broadcastCount');
+  const broadcastChipsEl = document.getElementById('broadcastChips');
+  const broadcastAcctsEl = document.getElementById('broadcastAccts');
+  const broadcastProgressEl = document.getElementById('broadcastProgress');
+  const broadcastProgressTextEl = document.getElementById('broadcastProgressText');
+  const broadcastResultsEl = document.getElementById('broadcastResults');
+  const broadcastStatusEl = document.getElementById('broadcastStatus');
+  const broadcastSendBtnEl = document.getElementById('broadcastSendBtn');
+  const broadcastCloseBtnEl = document.getElementById('broadcastCloseBtn');
+  const broadcastCancelBtnEl = document.getElementById('broadcastCancelBtn');
+  let broadcastBusy = false;
+  let broadcastSelected = new Set(); // id akun yang dicentang (non-muted saja)
+
+  function broadcastTargets() {
+    return state.accounts.filter(a => !a.muted && broadcastSelected.has(a.id)).map(a => a.id);
+  }
+  function broadcastFailText(reason) {
+    if (reason === 'dibatalkan') return t('broadcastCancelled');
+    const key = 'roomFail_' + reason;
+    const s = t(key);
+    return s === key ? String(reason) : s;
+  }
+  function updateBroadcastSendBtn() {
+    const hasText = broadcastTextEl.value.trim().length > 0;
+    broadcastSendBtnEl.disabled = broadcastBusy || !hasText || broadcastTargets().length === 0;
+    broadcastCountEl.textContent = broadcastTextEl.value.length + ' / 2000';
+  }
+  function paintBroadcastChips() {
+    broadcastChipsEl.innerHTML = '';
+    for (const p of BROADCAST_PRESETS) {
+      const b = document.createElement('button');
+      b.className = 'btn small';
+      b.type = 'button';
+      b.textContent = t(p.key);
+      b.addEventListener('click', () => {
+        broadcastTextEl.value = p.text;
+        updateBroadcastSendBtn();
+        broadcastTextEl.focus();
+      });
+      broadcastChipsEl.appendChild(b);
+    }
+  }
+  function paintBroadcastAccts() {
+    // Daftar dibangun ulang tiap render state — kecuali saat dialog
+    // sedang mengirim (centang tidak boleh lompat di tengah jalan).
+    if (broadcastBusy) return;
+    broadcastAcctsEl.innerHTML = '';
+    const selectable = state.accounts.filter(a => !a.muted);
+    const all = document.createElement('label');
+    all.className = 'bcacct';
+    const allCb = document.createElement('input');
+    allCb.type = 'checkbox';
+    allCb.checked = selectable.length > 0 && selectable.every(a => broadcastSelected.has(a.id));
+    allCb.addEventListener('change', () => {
+      if (allCb.checked) selectable.forEach(a => broadcastSelected.add(a.id));
+      else broadcastSelected.clear();
+      paintBroadcastAccts();
+      updateBroadcastSendBtn();
+    });
+    all.appendChild(allCb);
+    all.appendChild(document.createTextNode(t('broadcastSelectAll')));
+    broadcastAcctsEl.appendChild(all);
+    for (const a of state.accounts) {
+      const row = document.createElement('label');
+      row.className = 'bcacct' + (a.muted ? ' muted' : '');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.disabled = a.muted === true;
+      cb.checked = !a.muted && broadcastSelected.has(a.id);
+      cb.addEventListener('change', () => {
+        if (cb.checked) broadcastSelected.add(a.id); else broadcastSelected.delete(a.id);
+        paintBroadcastAccts();
+        updateBroadcastSendBtn();
+      });
+      row.appendChild(cb);
+      row.appendChild(document.createTextNode(a.name));
+      if (a.muted) {
+        const note = document.createElement('span');
+        note.className = 'note';
+        note.textContent = t('broadcastMutedNote');
+        row.appendChild(note);
+      }
+      broadcastAcctsEl.appendChild(row);
+    }
+  }
+  function paintBroadcastResults() {
+    const last = state.broadcast && state.broadcast.last;
+    broadcastResultsEl.innerHTML = '';
+    if (!last || !Array.isArray(last.perAkun)) return;
+    for (const p of last.perAkun) {
+      const row = document.createElement('div');
+      row.className = 'bcres';
+      row.appendChild(document.createTextNode(p.name));
+      const st = document.createElement('span');
+      st.className = 'st ' + (p.status === 'ok' ? 'ok' : p.status === 'gagal' ? 'bad' : '');
+      st.textContent = p.status === 'ok'
+        ? t('broadcastSent')
+        : p.status === 'gagal'
+          ? t('broadcastFailed', { reason: broadcastFailText(p.reason) })
+          : p.status;
+      row.appendChild(st);
+      broadcastResultsEl.appendChild(row);
+    }
+    if (!broadcastBusy && last.total > 0 && last.ok + last.gagal === last.total) {
+      broadcastStatusEl.textContent = t('broadcastDone', { ok: last.ok, gagal: last.gagal });
+    }
+  }
+  function renderBroadcast() {
+    if (broadcastDlgEl.hidden) return;
+    broadcastTextEl.placeholder = t('broadcastPlaceholder');
+    paintBroadcastChips();
+    paintBroadcastAccts();
+    const sending = state.broadcast && state.broadcast.sending;
+    if (sending) {
+      broadcastProgressEl.hidden = false;
+      broadcastProgressTextEl.textContent = t('broadcastProgress', { done: sending.done, total: sending.total });
+    } else {
+      broadcastProgressEl.hidden = true;
+    }
+    paintBroadcastResults();
+    updateBroadcastSendBtn();
+  }
+  function openBroadcastDlg() {
+    // Buka dengan semua akun non-muted terpilih (default kirim ke semua).
+    // Bila sebuah run sedang berjalan, jangan mengacak draf/teksnya.
+    if (!broadcastBusy) {
+      broadcastSelected = new Set(state.accounts.filter(a => !a.muted).map(a => a.id));
+      broadcastTextEl.value = '';
+      broadcastStatusEl.textContent = '';
+    }
+    broadcastDlgEl.hidden = false;
+    renderBroadcast();
+    broadcastTextEl.focus();
+  }
+  async function doBroadcastSend() {
+    if (broadcastBusy) return;
+    const text = broadcastTextEl.value.trim();
+    if (!text) { broadcastStatusEl.textContent = t('broadcastEmpty'); return; }
+    const targets = broadcastTargets();
+    if (!targets.length) { broadcastStatusEl.textContent = t('broadcastNoTargets'); return; }
+    broadcastBusy = true;
+    broadcastStatusEl.textContent = '';
+    updateBroadcastSendBtn();
+    let res = null;
+    try {
+      res = await window.museMulti.sendBroadcast(text, targets);
+    } catch (_) { res = null; }
+    broadcastBusy = false;
+    if (res && res.ok === false && res.reason === 'no-targets') {
+      broadcastStatusEl.textContent = t('broadcastNoTargets');
+    }
+    renderBroadcast();
+  }
+  document.getElementById('broadcastHomeBtn').addEventListener('click', openBroadcastDlg);
+  broadcastTextEl.addEventListener('input', updateBroadcastSendBtn);
+
+  // ---------- Bangunkan Semua (ATM Musenatix Task 5) ----------
+  // Tombol mengirim satu notifikasi sistem per akun yang sedang login;
+  // klik notifikasi membuka akun itu (main.js). Cooldown 5 menit:
+  // selama belum boleh, tombol nonaktif dan labelnya menunjukkan sisa
+  // waktu (mm:ss) yang dihitung dari state.wakeAll.lastAt — diperbarui
+  // tiap detik supaya hitung mundurnya hidup tanpa menunggu state push.
+  const wakeAllBtnEl = document.getElementById('wakeAllHomeBtn');
+  const wakeAllStatusEl = document.getElementById('wakeAllStatus');
+  const WAKE_COOLDOWN_MS = 5 * 60 * 1000;
+  let wakeAllBusy = false;
+  let wakeShownTs = 0; // ts hasil terakhir yang sudah ditampilkan
+  function wakeSisaMs() {
+    const lastAt = state.wakeAll && state.wakeAll.lastAt;
+    if (!lastAt) return 0;
+    return Math.max(0, lastAt + WAKE_COOLDOWN_MS - Date.now());
+  }
+  function fmtSisa(ms) {
+    const s = Math.ceil(ms / 1000);
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+  function updateWakeAllBtn() {
+    if (!wakeAllBtnEl) return;
+    const sisa = wakeSisaMs();
+    const eligible = state.accounts.filter(a => a.url && !a.needsLogin && !a.muted).length;
+    if (sisa > 0) {
+      wakeAllBtnEl.disabled = true;
+      wakeAllBtnEl.textContent = t('wakeAllCooldown', { sisa: fmtSisa(sisa) });
+    } else {
+      wakeAllBtnEl.disabled = wakeAllBusy || eligible === 0;
+      wakeAllBtnEl.textContent = t('wakeAllBtn');
+    }
+    // Keterangan hasil bangun terakhir — tampil sekali per run baru.
+    const last = state.wakeAll && state.wakeAll.last;
+    if (last && last.ts && last.ts !== wakeShownTs) {
+      wakeShownTs = last.ts;
+      if (last.alasan === 'cooldown') {
+        wakeAllStatusEl.textContent = t('wakeAllCooldownMsg', { sisa: fmtSisa(last.sisaMs || 0) });
+      } else if (last.terkirim && last.terkirim.length > 0) {
+        wakeAllStatusEl.textContent = t('wakeAllDone', { n: last.terkirim.length });
+      } else {
+        wakeAllStatusEl.textContent = t('wakeAllNone');
+      }
+    }
+  }
+  wakeAllBtnEl.addEventListener('click', async () => {
+    if (wakeAllBusy) return;
+    wakeAllBusy = true;
+    updateWakeAllBtn();
+    let res = null;
+    try { res = await window.museMulti.wakeAll(); } catch (_) { res = null; }
+    wakeAllBusy = false;
+    if (res) {
+      if (res.alasan === 'cooldown') {
+        wakeAllStatusEl.textContent = t('wakeAllCooldownMsg', { sisa: fmtSisa(res.sisaMs || 0) });
+      } else if (res.terkirim && res.terkirim.length > 0) {
+        wakeAllStatusEl.textContent = t('wakeAllDone', { n: res.terkirim.length });
+      } else {
+        wakeAllStatusEl.textContent = t('wakeAllNone');
+      }
+    }
+    updateWakeAllBtn();
+  });
+  setInterval(updateWakeAllBtn, 1000);
+  broadcastSendBtnEl.addEventListener('click', doBroadcastSend);
+  broadcastCloseBtnEl.addEventListener('click', () => { broadcastDlgEl.hidden = true; });
+  broadcastCancelBtnEl.addEventListener('click', async () => {
+    try { await window.museMulti.cancelBroadcast(); } catch (_) {}
+  });
+  broadcastDlgEl.addEventListener('click', (ev) => { if (ev.target === broadcastDlgEl) broadcastDlgEl.hidden = true; });
+  broadcastDlgEl.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') broadcastDlgEl.hidden = true; });
 
   async function doLoadAll() {
     const btns = [document.getElementById('loadAllSide'), document.getElementById('loadAllHome')];

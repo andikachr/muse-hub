@@ -25,6 +25,12 @@ public final class Roster {
         public int warna;
         public long dibuat;
         public boolean pernahDibuka;
+        /**
+         * URL avatar hasil scrape halaman muse.ai (Task 18) — "" bila
+         * belum pernah di-scrape. BUKAN foto custom: foto custom
+         * tinggal di berkas `avatar-slot<N>.*` dan menang atas URL ini.
+         */
+        public String avatarUrl = "";
     }
 
     private static final String NAMA_BERKAS = "roster.json";
@@ -54,6 +60,7 @@ public final class Roster {
                 e.warna = o.optInt("warna", Slot.warnaUntuk(e.slot));
                 e.dibuat = o.optLong("dibuat", 0);
                 e.pernahDibuka = o.optBoolean("pernahDibuka", false);
+                e.avatarUrl = o.optString("avatarUrl", "");
                 if (e.slot >= 1 && e.slot <= Slot.MAKS && !e.nama.isEmpty()) {
                     r.daftar.add(e);
                 }
@@ -75,6 +82,9 @@ public final class Roster {
                 o.put("warna", e.warna);
                 o.put("dibuat", e.dibuat);
                 o.put("pernahDibuka", e.pernahDibuka);
+                if (e.avatarUrl != null && !e.avatarUrl.isEmpty()) {
+                    o.put("avatarUrl", e.avatarUrl);
+                }
                 arr.put(o);
             }
             File f = new File(ctx.getFilesDir(), NAMA_BERKAS);

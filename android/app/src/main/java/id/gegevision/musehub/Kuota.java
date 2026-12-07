@@ -169,6 +169,11 @@ public final class Kuota {
      * ±1,4 dtk sesudah terpasang, dan pengamat DOM (MutationObserver)
      * sebagai fallback penangkap panel Usage. Melapor HANYA lewat
      * HubBridge.onKuota(json) dan hanya dari hostname muse.ai.
+     * Tangkapan mentah probe (teks RSC sumber 'aksi', atau teks panel
+     * Usage sumber 'dom', dipotong 24000 karakter) disimpan di
+     * window.__hubTangkapanTerakhir dan dilampirkan kirim() ke model
+     * sebagai `tangkapan` — native menulisnya ke
+     * diagnostik/slot&lt;N&gt;.json (Task 10) tanpa mengubah bentuk model.
      */
     public static final String SKRIP_PENGAMAT =
             "(function(){"
@@ -225,6 +230,8 @@ public final class Kuota {
             + "return null;}"
             + "function kirim(model){"
             + "if(!model)return false;"
+            + "if(window.__hubTangkapanTerakhir)"
+            + "model.tangkapan=window.__hubTangkapanTerakhir;"
             + "var kunci=JSON.stringify(model);"
             + "if(window.__hubKuotaTerakhir===kunci)return true;"
             + "window.__hubKuotaTerakhir=kunci;"
@@ -262,6 +269,8 @@ public final class Kuota {
             + "var wp=wpm?parseInt(wpm[1],10):null;"
             + "var ap=apm?parseInt(apm[1],10):null;"
             + "if(wp===null&&ap===null)return null;"
+            + "window.__hubTangkapanTerakhir="
+            + "{sumber:'dom',teks:raw.slice(0,24000)};"
             + "return {planName:plan,weeklyUsedPercent:wp,"
             + "weeklyResetText:wrm?wrm[1].trim():'',"
             + "additionalUsedPercent:ap,"
@@ -295,7 +304,9 @@ public final class Kuota {
             + ".then(function(r){return r&&r.ok?r.text():null;})"
             + ".then(function(txt){"
             + "var m=txt?parseRsc(txt):null;"
-            + "if(m)kirim(m);else kirim(dariDom());})"
+            + "if(m){window.__hubTangkapanTerakhir="
+            + "{sumber:'aksi',teks:txt.slice(0,24000)};kirim(m);}"
+            + "else kirim(dariDom());})"
             + ".catch(function(){kirim(dariDom());})"
             + ".then(function(){window.__hubSedangAmbil=false;});};"
             + "var timerDom=null;"

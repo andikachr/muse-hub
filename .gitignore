@@ -13,3 +13,4 @@ hub-sync/staging.json
 hub-sync/hub-data-prev.json
 hub-sync/ack.json
 hub-sync/decisions-in.jsonl
+.superpowers/
