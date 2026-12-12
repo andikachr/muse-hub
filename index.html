@@ -485,7 +485,7 @@
       <a id="navRoom"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5z"/></svg> <span data-i18n="navRoom">Ruang Obrolan</span> <span class="bdg" id="navRoomBadge" style="display:none"></span></a>
     </nav>
 
-    <div class="lbl"><span data-i18n="boardSection">PAPAN KERJA</span></div>
+    <div class="lbl" id="boardSectionLbl"><span data-i18n="boardSection">PAPAN KERJA</span></div>
     <nav class="nav" id="boardNav">
       <a id="navStock" data-board="stok-konten"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14M3 10h5M3 14h5M16 10h5M16 14h5"/></svg> <span class="bname" data-i18n="navStock">Stok Konten</span></a>
     </nav>
@@ -504,7 +504,7 @@
       <div class="mode"><span>&#9790;</span> <span data-i18n="darkMode">Mode gelap</span>
         <button class="switch" id="darkSwitch" aria-label="Ganti mode gelap/terang"></button>
       </div>
-      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.8.0</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
+      <div class="gwstat"><span class="dot ok"></span> <span id="sideVer">v1.8.2</span> &middot; <span data-i18n="sideLocal">sesi tersimpan lokal</span></div>
     </div>
   </aside>
 
@@ -557,7 +557,7 @@
           <button class="btn small" id="updCheckBtn" data-i18n="checkUpdate">Periksa update</button>
           <span id="updateStatus"></span>
         </div>
-        <div class="footer">Muse Hub v1.8.0 &middot; &copy; 2026 Pican Dev by GegeVision</div>
+        <div class="footer">Muse Hub v1.8.2 &middot; &copy; 2026 Pican Dev by GegeVision</div>
       </section>
 
       <!-- ===== DIALOG BROADCAST (ATM Musenatix Task 2) ===== -->
@@ -2104,9 +2104,16 @@
   // when its signature changes, so state pushes do not flicker it.
   function renderBoardNav() {
     if (!boardNavEl) return;
-    const boards = hubData && Array.isArray(hubData.boards) && hubData.boards.length
+    // v1.8.1: loaded data with an empty boards array means the
+    // exporter removed every board — hide the whole PAPAN KERJA
+    // section instead of synthesizing a placeholder board. The
+    // placeholder only stands before any data has loaded.
+    const boards = hubData && Array.isArray(hubData.boards)
       ? hubData.boards
       : [{ id: 'stok-konten', name_id: 'Stok Konten', name_en: 'Content Stock', icon: 'film', awaiting: [] }];
+    const sectionLbl = document.getElementById('boardSectionLbl');
+    if (sectionLbl) sectionLbl.style.display = boards.length ? '' : 'none';
+    boardNavEl.style.display = boards.length ? '' : 'none';
     const onStock = state.activeId === 'stock';
     const sig = state.lang + '|' + onStock + '|' + (activeBoard() || {}).id + '|'
       + boards.map(b => b.id + ':' + boardAwaitCount(b)).join(',');

@@ -722,22 +722,24 @@ test('token: findActionCandidates sorts by distance to the anchor and dedupes', 
 test('token: extractChunkUrls returns only absolute chunk script URLs', () => {
   const html = '<script src="/_next/static/chunks/abc-123.js"></script>' +
     '<script src="https://muse.ai/_next/static/chunks/def-456.js"></script>' +
+    '<script src="/_next/static/immutable/chunks/ghi-789.js"></script>' +
     '<script src="/lainnya/bukan-chunk.js"></script>' +
     '<link href="/_next/static/chunks/bukan-script.css">';
   const urls = tokenUsage.extractChunkUrls(html, 'https://muse.ai/subscriptions');
   assert.deepEqual(urls, [
     'https://muse.ai/_next/static/chunks/abc-123.js',
     'https://muse.ai/_next/static/chunks/def-456.js',
+    'https://muse.ai/_next/static/immutable/chunks/ghi-789.js',
   ]);
 });
 
 // ---------- rename guards (v1.5.4: Muse Multi -> Muse Hub, brand surface only) ----------
 
-test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.8.0', () => {
+test('rename: package identity — productName Muse Hub, name stays muse-multi, version 1.8.2', () => {
   const pkg = require('../package.json');
   assert.equal(pkg.productName, 'Muse Hub');
   assert.equal(pkg.name, 'muse-multi');
-  assert.equal(pkg.version, '1.8.0');
+  assert.equal(pkg.version, '1.8.2');
 });
 
 test('rename: shell carries the new brand and the exact footer', () => {
@@ -745,7 +747,7 @@ test('rename: shell carries the new brand and the exact footer', () => {
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.includes('<title>Muse Hub</title>'));
-  assert.ok(html.includes('Muse Hub v1.8.0 &middot; &copy; 2026 Pican Dev by GegeVision'));
+  assert.ok(html.includes('Muse Hub v1.8.2 &middot; &copy; 2026 Pican Dev by GegeVision'));
 });
 
 test('rename: userData is pinned to the legacy muse-multi folder and the AUMID is unchanged', () => {
@@ -1888,6 +1890,14 @@ test('v1.7 boards: a malformed boards field degrades to the synthesized board, n
   const d2 = hubData.parseHubData(JSON.stringify(raw2));
   assert.equal(d2.boards.length, 1, 'papan tanpa id string dibuang');
   assert.equal(d2.boards[0].id, 'microstock');
+});
+
+test('v1.8.1 boards: an explicit empty boards array is respected, no board synthesized', () => {
+  const raw = JSON.parse(HUB_V2_SAMPLE);
+  raw.boards = [];
+  const d = hubData.parseHubData(JSON.stringify(raw));
+  assert.ok(d);
+  assert.equal(d.boards.length, 0, 'boards kosong eksplisit = tidak ada papan');
 });
 
 test('v1.7 boards: findBoardItem locates items across boards and misses cleanly', () => {

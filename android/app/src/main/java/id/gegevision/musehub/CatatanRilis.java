@@ -30,6 +30,13 @@ public final class CatatanRilis {
     }
 
     public static final Entri[] DAFTAR = {
+            new Entri("1.7.1", "2026-12-13",
+                    new String[]{
+                            "Perbaikan: data papan yang sengaja dikosongkan sekarang dihormati seperti di desktop — papan lama tidak muncul lagi, dan Daftar Skill tetap tampil walau papannya kosong.",
+                    },
+                    new String[]{
+                            "Fix: deliberately emptied board data is now respected like on desktop — the old board no longer reappears, and the Skill List still shows even when boards are empty.",
+                    }),
             new Entri("1.7.0", "2026-12-07",
                     new String[]{
                             "Baru: Broadcast ke semua akun — satu pesan dikirim ke semua akun yang dipilih dari layar Broadcast, dengan deteksi login per slot, progres per akun, dan ringkasan hasil; kiriman yang terputus bisa dilanjutkan.",

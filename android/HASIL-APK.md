@@ -929,9 +929,114 @@ diulang independen per task oleh koordinator/reviewer.
   entri changelog (Task 19, commit `54b3eed`), jadi risiko
   regresi dinilai rendah — tapi sapu penuh di APK final tetap
   UTANG dan wajib diulang koordinator begitu PC kembali online,
-  sebelum vonis akhir. Roster MuMu saat putus tidak diketahui
+  sebelum vonis akhir — **SUDAH DILAKUKAN 8 Des 2026 (sapu regresi
+  penuh di bawah, utang LUNAS).** Roster MuMu saat putus tidak diketahui
   (skrip tambah akun sempat gagal `uiautomator dump` sebelum
   putus); MuMu WAJIB `pm clear` dulu sebelum sapu ulang.
   Yang TIDAK berubah: tidak ada login akun Muse mana pun selama
   verifikasi ini; semua utang uji lapangan di atas tetap utang
   Owner.
+
+# Sapu regresi APK final v1.7.0 di MuMu (8 Des 2026 — utang Task 20 LUNAS)
+
+Dilakukan 8 Des 2026, 07:02–08:11 JST, oleh Muci. APK final
+`~/workspace/your_files/Muse-Hub-Android-v1.7.0.apk` (387.333 byte,
+md5 `58fe6c6f2aa87fd10fe3379fdfce44f3`) di-scp ke PC lalu `install -r`
+(Success: streamed 387333 bytes); dumpsys membuktikan versionCode=8 /
+versionName=1.7.0. Seluruh skenario memakai 4 slot uji KOSONG (Uji,
+UjiDua, UjiTiga, UjiEmpat) — tidak ada login akun Muse mana pun.
+
+## Hasil per skenario (semua LOLOS)
+
+1. **Beranda kosong sesudah pm clear** — tombol Ruang Obrolan,
+   Broadcast, Bangunkan Semua, Log Unduhan; Papan Kerja (Stok Konten +
+   Daftar Skill); Aktivitas 7 hari semua 0. Footer "Muse Hub v1.7.0 ·
+   © 2026 Pican Dev by GegeVision". (`v170-regresi-01`, `-26`, `-27`)
+2. **Broadcast** — layar lengkap (3 chip preset, 4 slot); chip "Cek
+   Muse Talk" mengisi textarea verbatim `Cek Muse Talk ya, ada pesan
+   baru di sana.`; Kirim nonaktif (enabled=false) saat 0 slot dipilih;
+   kirim ke 2 slot kosong → job `job-1796681534769-4877`, keduanya
+   `gagal/login`, ringkasan "Selesai — total 2 · terkirim 0 · gagal 2";
+   `files/ruang/` tidak tercipta (room tidak tersentuh).
+   (`v170-regresi-03`, `-04`)
+3. **Bangunkan Semua** — izin notifikasi diminta sekali saat pertama
+   buka Broadcast (dijawab ALLOW, importance=DEFAULT userSet=true);
+   ketuk Bangunkan → 0 notifikasi (`dumpsys notification`
+   NotificationRecord: 0; shade "NO NOTIFICATIONS"); `preferensi.json`
+   bahkan tidak tercipta (cooldown tidak dikonsumsi). Toast "Tidak ada
+   akun login…" tidak sempat tertangkap visual (latensi SSH > durasi
+   toast) — hasil fungsionalnya identik dengan bukti Task 6
+   (`v170-bangunkan-tanpa-login.png`). (`v170-regresi-05`, `-06`)
+4. **Warm-cap** — 0 warm ("0 WebView terbuka"); buka slot 1–2 →
+   hangat.json {1,2}; slot 3 → {1,2,3}; slot 4 → prune korban slot 1
+   (terlama) → {2,3,4}; Tutup manual baris UjiDua → {3,4}; buka ulang
+   slot 1 (korban) → {3,4,1} tanpa error; buka slot 2 → prune korban
+   slot 3 → {4,1,2}; bel tertunda untuk slot 4 → buka slot 3 → korban
+   slot 1 (bukan slot 4) → {4,2,3}, bel tetap terlihat:false. Seksi
+   Sesi menampilkan baris "Warm di RAM • <durasi>" + Tutup per slot.
+   (`v170-regresi-07`, `-08`, `-08b`, `-09`, `-09b`, `-11`)
+5. **Ruang Obrolan + relay** — rantai penuh dua arah: R1 Uji
+   "@UjiEmpat halo bel" → bel slot 4 (ronde 1); pita bel di jendela
+   UjiEmpat dengan teks antar verbatim desktop + "Balas di Ruang";
+   konteks balasan "Membalas bel dari Uji · Ronde 1" + catatan
+   "UjiEmpat membuka bel dari Uji" (ditulis proses slot 4 —
+   lintas-proses terbukti); R2 UjiEmpat "@Uji balas ronde dua" → bel
+   slot 1 (ronde 2); R3 Uji "@UjiDua balas ronde tiga" → bel slot 2
+   (ronde 3); R4 UjiDua "@UjiEmpat balas ronde empat" → DITOLAK: pesan
+   tercatat dengan `"rantaiDitutup":true` + catatan "Rantai relay
+   ditutup — batas 3 ronde tercapai." (muncul di gelembung DAN sebagai
+   catatan umpan), tidak ada bel baru untuk slot 4.
+   (`v170-regresi-10`, `-12`, `-13`, `-14`)
+6. **Papan** — hub-data.json ASLI hub-sync (exported 07:27 JST, 67.361
+   byte, 2 papan) didorong ke filesDir via adb push. Stok Konten: chip
+   25 siap tayang · 0 sudah terjadwal · 0 menunggu ACC · 5 ditahan,
+   "diperbarui hari ini 07.27 JST", chip video per channel. Microstock:
+   chip 189 lulus QC · 51 antrean trace · 48 belum digenerate · 79
+   antrean upload; keputusan ACC pada kw-9 (English Bulldog) → kartu
+   "Tercatat — menunggu sinkron" + baris tercatat di
+   hub-decisions-out.jsonl (`hd-mxdv9n3w-0`, microstock, kw-9, acc);
+   lencana Microstock di Beranda turun 7 → 6. Daftar Skill: "254+
+   skill terpasang, kebagi 5 kelompok", Video & Motion 30, Microstock
+   10. (`v170-regresi-15`, `-16`, `-17`)
+7. **Pengaturan + polish** — "Versi terpasang: v1.7.0"; tema Gelap
+   diterapkan penuh (Pengaturan + Beranda, segmen Gelap aktif); tema
+   kembali Terang; Bahasa English → "Settings" dst. lalu kembali ID;
+   pengawas "Notifikasi pesan akun" Hidup → `notifikasiPesan:true` di
+   preferensi.json lalu dikembalikan Mati (bawaan); saklar Grid → kartu
+   2 kolom (tampilan:"grid"); wallpaper Gradasi 2 (gradasi biru muda,
+   kartu tetap solid, teks terbaca); Log Unduhan "Belum ada unduhan";
+   Diagnostik Slot 1 "Belum ada tangkapan probe untuk slot ini.";
+   Aktivitas 7 hari naik 0 → 2 → 8 seiring sesi dibuka hari ini.
+   (`v170-regresi-18` s.d. `-25`)
+8. **Kebersihan + stabilitas** — logcat sepanjang sapu: nol FATAL /
+   AndroidRuntime untuk musehub. Sesudah sapu: `pm clear` → Success,
+   `files/` hilang, 0 proses musehub; buka ulang → Beranda kosong
+   terang/ID. (`v170-regresi-27`)
+
+## Catatan proses (bukan cacat produk)
+
+- Dua kali aplikasi sempat keluar ke launcher MuMu karena skrip sapu
+  menekan BACK saat sudah di Beranda (urutan perintah sapu, bukan
+  crash) — proses tetap hidup, data utuh, dilanjutkan dengan `am start`
+  biasa.
+- Susunan Beranda v1.7.0 berubah dari v1.5.0: seksi "Pilih Akun" kini
+  berada DI BAWAH Aktivitas 7 hari (dulu tepat di bawah tombol Ruang
+  Obrolan). Bukan regresi — kartu tampil normal setelah gulir.
+- Teks panel Sumber Data Papan menampilkan hitungan menunggu dari
+  payload (7) walau 1 keputusan sudah tercatat; lencana Beranda yang
+  menampilkan hitungan hidup (6). Perilaku ini sama dengan v1.6.0
+  (`v160-09`), bukan perubahan.
+- Toast Bangunkan tidak tertangkap visual kali ini (lihat butir 3 di
+  atas); bukti fungsional lengkap.
+
+## Yang tetap utang uji lapangan Owner (tidak berubah)
+
+Broadcast `ok` end-to-end ke akun login, notifikasi Bangunkan nyata +
+ketuk membuka slot yang tepat, persistensi cooldown melewati restart,
+pengawas/chime live, angka kuota asli + titik hijau "Sudah login",
+scrape avatar nyata, cookie login awet sesudah `cool()`, impor SAF +
+share sheet Ekspor, transisi tema Sistem terang→gelap saat aplikasi
+hidup.
+
+Screenshot sapu ini: `v170-regresi-*.png` di repo root (31 berkas:
+01–27, termasuk 05b, 08b, 09b, plus `v170-regresi-beranda-kosong.png`).

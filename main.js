@@ -228,6 +228,7 @@ async function fetchWithTimeout(ses, url, opts, ms) {
 // it here and every account's refresh failed silently on the Owner's PC
 // (empty token-cache after startup) until the header was added — proven
 // live the same night: with Origin set, all accounts answered.
+function tokenLog(msg) { try { fs.appendFileSync(path.join(app.getPath('userData'), 'token-refresh.log'), new Date().toISOString() + ' ' + msg + '\n'); } catch (_) {} }
 async function tryTokenPost(ses, hash) {
   try {
     const res = await fetchWithTimeout(ses, 'https://muse.ai/', {
@@ -235,8 +236,10 @@ async function tryTokenPost(ses, hash) {
       headers: { 'Next-Action': hash, 'Content-Type': 'text/plain;charset=UTF-8', 'Origin': 'https://muse.ai', 'Referer': 'https://muse.ai/' },
       body: '[{"includeAgreement":true}]',
     }, 10000);
+    const bodyText = await res.text();
+    tokenLog('POST ' + hash.slice(0, 8) + ' status=' + (res && res.status) + ' len=' + bodyText.length + ' head=' + JSON.stringify(bodyText.slice(0, 200)));
     if (!res || res.status !== 200) return null;
-    const sub = tokenUsageLib.parseSubscriptionResponse(await res.text());
+    const sub = tokenUsageLib.parseSubscriptionResponse(bodyText);
     if (!sub) return null;
     return tokenUsageLib.toDisplayModel(sub, Date.now());
   } catch (_) {
@@ -257,27 +260,28 @@ async function tryTokenPost(ses, hash) {
 async function rediscoverTokenModel(ses, accountId) {
   try {
     const res = await fetchWithTimeout(ses, 'https://muse.ai/subscriptions', {}, 10000);
+    const text = res ? await res.text() : '';
+    tokenLog('GET /subscriptions status=' + (res && res.status) + ' url=' + (res && res.url) + ' len=' + text.length + ' anchor=' + text.includes('includeAgreement') + ' usageRowLabel=' + text.includes('usageRowLabel'));
     if (!res || res.status !== 200) return null;
-    const text = await res.text();
     const sub = tokenUsageLib.parseSubscriptionResponse(text);
     if (sub) {
       const model = tokenUsageLib.toDisplayModel(sub, Date.now());
       if (model) return model;
     }
-    const chunkUrls = tokenUsageLib.extractChunkUrls(text, 'https://muse.ai/subscriptions').slice(0, 12);
-    const candidates = [];
+    const chunkUrls = tokenUsageLib.extractChunkUrls(text, 'https://muse.ai/subscriptions');
+    const candidates = []; tokenLog('chunks=' + chunkUrls.length);
     for (const url of chunkUrls) {
       try {
         const cr = await fetchWithTimeout(ses, url, {}, 8000);
         if (!cr || cr.status !== 200) continue;
         const chunkText = await cr.text();
-        if (!chunkText.includes('includeAgreement')) continue;
+        if (!chunkText.includes('includeAgreement')) continue; tokenLog('anchor chunk ' + url);
         for (const h of tokenUsageLib.findActionCandidates(chunkText)) {
           if (!candidates.includes(h)) candidates.push(h);
         }
       } catch (_) { /* one bad chunk must not stop the scan */ }
     }
-    for (const hash of candidates.slice(0, 5)) {
+    for (const hash of candidates.slice(0, 8)) {
       const model = await tryTokenPost(ses, hash);
       if (model) {
         tokenCache.actionHash = hash;
@@ -330,6 +334,70 @@ function maybeWarnQuota(id, model) {
   entry.warnedResetKey = quotaWarn.resetKeyOf(model);
   saveTokenCache();
 }
+
+// Jalur cadangan render (9 Des 2026): muse.ai redeploy Turbopack,
+// hash Server Action lama 409 "Server Action unavailable" dan chunk
+// action-nya lazy — tidak ada di HTML awal /subscriptions, jadi
+// rediscover tidak menemukan hash baru. Halaman dirender beneran di
+// view tersembunyi sesi akun itu: teks panel Usage dibaca
+// (parseDomUsage) dan header Next-Action POST yang lewat ditangkap
+// supaya hash baru tersimpan untuk refresh cepat berikutnya.
+const tokenHeaderWatch = new Set();
+function watchTokenHeaders(ses) {
+  const key = ses.storagePath || String(ses.id || '');
+  if (tokenHeaderWatch.has(key)) return;
+  tokenHeaderWatch.add(key);
+  try {
+    ses.webRequest.onBeforeSendHeaders({ urls: ['https://muse.ai/*'] }, (details, cb) => {
+      try {
+        if (details.method === 'POST') {
+          const h = details.requestHeaders || {};
+          const na = h['Next-Action'] || h['next-action'];
+          if (na && /^[0-9a-f]{40}$/i.test(na) && na !== tokenCache.actionHash) {
+            tokenLog('captured Next-Action ' + na);
+            tokenCache.actionHash = na;
+            saveTokenCache();
+          }
+        }
+      } catch (_) {}
+      cb({ requestHeaders: details.requestHeaders });
+    });
+  } catch (_) {}
+}
+async function renderedTokenModel(id) {
+  const ses = session.fromPartition('persist:muse-' + id);
+  watchTokenHeaders(ses);
+  const view = new WebContentsView({ webPreferences: { session: ses, contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+  try {
+    if (win && !win.isDestroyed()) { win.contentView.addChildView(view); view.setBounds({ x: 0, y: 0, width: 1, height: 1 }); }
+    await view.webContents.loadURL('https://muse.ai/subscriptions');
+    const deadline = Date.now() + 20000;
+    let text = '';
+    while (Date.now() < deadline) {
+      text = await view.webContents.executeJavaScript('document.body ? document.body.innerText : ""').catch(() => '');
+      if (text && text.includes('% used')) break;
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    tokenLog('rendered ' + id + ' len=' + (text || '').length + ' hasPct=' + !!(text && text.includes('% used')));
+    const domModel = domUsageLib.parseDomUsage(text || '');
+    if (domModel) {
+      domModel.fetchedAt = Date.now();
+      domModel.source = 'dom';
+      try { fs.writeFileSync(tokenDiagnosticsPath(id), (text || '').slice(0, 24000)); } catch (_) {}
+      return domModel;
+    }
+    // Hash mungkin baru tertangkap dari jaringan halaman ini.
+    const model = await tryTokenPost(ses, tokenCache.actionHash);
+    if (model) return model;
+  } catch (e) {
+    tokenLog('rendered ERR ' + id + ' ' + (e && e.message));
+  } finally {
+    try { if (win && !win.isDestroyed()) win.contentView.removeChildView(view); } catch (_) {}
+    try { view.webContents.close(); } catch (_) {}
+  }
+  return null;
+}
+
 async function refreshAccountToken(id) {
   if (tokenInflight.has(id)) return;
   tokenInflight.add(id);
@@ -337,6 +405,7 @@ async function refreshAccountToken(id) {
     const ses = session.fromPartition('persist:muse-' + id);
     let model = await tryTokenPost(ses, tokenCache.actionHash);
     if (!model) model = await rediscoverTokenModel(ses, id);
+    if (!model) model = await renderedTokenModel(id);
     if (model) {
       const prev = tokenCache.accounts[id];
       // Sumber angka tinggal di ENTRI cache, bukan di dalam model —

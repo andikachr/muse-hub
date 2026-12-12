@@ -14,3 +14,16 @@ hub-sync/hub-data-prev.json
 hub-sync/ack.json
 hub-sync/decisions-in.jsonl
 .superpowers/
+hub-sync/*.json
+hub-sync/*.jsonl
+hub-sync/*.bak*
+hub-sync/*.err
+hub-sync/*.tsv
+hub-sync/bukti/
+android/app/build/
+android/build/
+android/arsip-v01/build-manual/
+android/arsip-v01/local.properties
+v170-*.png
+bukti-v18-*.png
+shot-v180-*.png

@@ -185,6 +185,9 @@ public final class DataPapan {
         DataPapan d = new DataPapan();
         d.dieksporPada = root.optString("exported_at", "");
         JSONArray boards = root.optJSONArray("boards");
+        // boards: [] eksplisit = pengirim sengaja mengosongkan papan
+        // (paritas desktop v1.8.1) — jangan bangkitkan papan warisan.
+        boolean papanEksplisit = boards != null;
         if (boards != null && boards.length() > 0) {
             for (int i = 0; i < boards.length(); i++) {
                 JSONObject b = boards.optJSONObject(i);
@@ -192,11 +195,10 @@ public final class DataPapan {
                 if (p != null) d.papan.add(p);
             }
         }
-        if (d.papan.isEmpty()) {
+        if (!papanEksplisit && d.papan.isEmpty()) {
             Papan warisan = papanDariWarisan(root);
             if (warisan != null) d.papan.add(warisan);
         }
-        if (d.papan.isEmpty()) return null;
         JSONObject sk = root.optJSONObject("skills");
         if (sk != null) {
             PanelSkill panel = new PanelSkill();
@@ -225,6 +227,7 @@ public final class DataPapan {
             }
             if (panel.total > 0 || !panel.grup.isEmpty()) d.skill = panel;
         }
+        if (d.papan.isEmpty() && d.skill == null && !papanEksplisit) return null;
         return d;
     }
 

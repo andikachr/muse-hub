@@ -8,7 +8,7 @@ package id.gegevision.musehub;
  */
 public final class Versi {
 
-    public static final String NAMA = "1.7.0";
+    public static final String NAMA = "1.7.1";
     public static final int KODE = 8;
 
     private Versi() {
